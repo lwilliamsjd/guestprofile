@@ -1,5 +1,6 @@
 // Supabase Edge Function: admin-users
-// Lets a signed in admin create a login and pick its access level,
+// Lets a signed in admin create a login and pick its access level, or set a
+// new temporary password for someone who forgot theirs,
 // from Applicant Profiles → Account → Team and access.
 // Deploy: Supabase dashboard → Edge Functions → Deploy a new function →
 // Via Editor, name it admin-users, paste this file, Deploy.
@@ -25,9 +26,22 @@ Deno.serve(async (req) => {
     const { data: who, error: whoErr } = await admin.auth.getUser(token);
     if (whoErr || !who?.user) return json({ error: "Please sign in again." }, 401);
     const { data: me } = await admin.from("profiles").select("is_admin").eq("id", who.user.id).single();
-    if (!me?.is_admin) return json({ error: "Only admins can add users." }, 403);
+    if (!me?.is_admin) return json({ error: "Only admins can manage users." }, 403);
 
     const body = await req.json().catch(() => ({}));
+
+    // Reset a forgotten password: set a new temporary one the admin passes along
+    if (body.action === "reset_password") {
+      const userId = String(body.user_id || "");
+      const pw = String(body.password || "");
+      if (!userId) return json({ error: "Pick a user." }, 400);
+      if (userId === who.user.id) return json({ error: "Change your own password in the Password box instead." }, 400);
+      if (pw.length < 8) return json({ error: "The temporary password needs 8 or more characters." }, 400);
+      const { error: rErr } = await admin.auth.admin.updateUserById(userId, { password: pw, email_confirm: true, ban_duration: "none" });
+      if (rErr) return json({ error: rErr.message }, 400);
+      return json({ ok: true });
+    }
+
     const email = String(body.email || "").trim().toLowerCase();
     const fullName = String(body.full_name || "").trim();
     const password = String(body.password || "");

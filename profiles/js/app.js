@@ -5,16 +5,16 @@ import {
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
-  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, listTeamAccess, setUserAccess, createUserLogin,
+  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202611251322";
+} from "./api.js?v=202611301152";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202611251322";
-import { SUPABASE_URL } from "./config.js?v=202611251322";
+} from "./outputs.js?v=202611301152";
+import { SUPABASE_URL } from "./config.js?v=202611301152";
 
 const app = document.getElementById("app");
 
@@ -48,6 +48,7 @@ const I = {
   inbox: svg('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'),
   reply: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/>'),
   users: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.2c2.5.2 4.3 1.7 5 4.8"/>'),
+  key: svg('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.8-8.8M16 7l3 3M19 4l2 2"/>'),
   mail: svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 7L2 7"/>'),
   merge: svg('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 8.5v7M8.3 7.2C11 9 13 11 15.5 12M8.3 16.8C11 15 13 13 15.5 12"/>'),
   image: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'),
@@ -2025,7 +2026,8 @@ async function paintTeamAccess(box) {
     <div class="team-access">${people.map((p) => {
       const me = p.id === currentProfile.id;
       return `<div class="ta-row"><div class="ta-who"><b>${escapeHtml(p.full_name || p.email || "")}</b>${me ? ` <span class="muted">(you)</span>` : ""}<div class="muted">${escapeHtml(p.email || "")}</div></div>
-        <select class="ta-level lvl-${levelOf(p)}" data-uid="${p.id}" ${me ? `disabled title="You can't change your own access"` : ""}>${levelOptions(levelOf(p))}</select></div>`;
+        <div class="ta-ctrls">${me ? "" : `<button type="button" class="btn btn-sm ta-reset" data-uid="${p.id}" data-name="${escapeHtml(p.full_name || p.email || "")}" data-email="${escapeHtml(p.email || "")}" title="Set a new temporary password for ${escapeHtml(p.full_name || "them")}">${I.key || ""}Reset password</button>`}<select class="ta-level lvl-${levelOf(p)}" data-uid="${p.id}" ${me ? `disabled title="You can't change your own access"` : ""}>${levelOptions(levelOf(p))}</select></div></div>
+        ${me ? "" : `<div class="ta-reset-box" data-for="${p.id}" hidden></div>`}`;
     }).join("")}</div>
     <div class="ta-add-wrap">
       <button type="button" class="btn" id="ta-add-open">${I.plus}Add a user</button>
@@ -2052,6 +2054,33 @@ async function paintTeamAccess(box) {
       sel.disabled = false;
     });
   });
+  // reset a forgotten password: admin sets a new temporary one and passes it along
+  box.querySelectorAll(".ta-reset").forEach((b) => b.addEventListener("click", () => {
+    const rb = box.querySelector(`.ta-reset-box[data-for="${b.dataset.uid}"]`);
+    if (!rb.hidden) { rb.hidden = true; return; }
+    box.querySelectorAll(".ta-reset-box").forEach((x) => { x.hidden = true; });
+    rb.hidden = false;
+    rb.innerHTML = `<form class="ta-reset-form" autocomplete="off">
+        <div class="form-field"><label>New temporary password for ${b.dataset.name} <span class="hint">(they can change it under Account)</span></label><div class="ta-pw"><input type="text" class="ta-reset-pw" minlength="8" maxlength="72" required value="${tempPw()}"><button type="button" class="btn btn-sm ta-reset-new">New</button></div></div>
+        <div class="ta-add-actions"><button type="submit" class="btn btn-primary">Set password</button><button type="button" class="btn ta-reset-cancel">Cancel</button></div>
+      </form>`;
+    rb.querySelector(".ta-reset-new").addEventListener("click", () => { rb.querySelector(".ta-reset-pw").value = tempPw(); });
+    rb.querySelector(".ta-reset-cancel").addEventListener("click", () => { rb.hidden = true; });
+    rb.querySelector("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = rb.querySelector(".ta-reset-pw").value, sb = rb.querySelector("button[type=submit]");
+      if (pw.length < 8) return toast("Use at least 8 characters.");
+      sb.disabled = true;
+      try {
+        await resetUserPassword(b.dataset.uid, pw);
+        const creds = `Site: ${window.location.origin}/\nEmail: ${b.dataset.email}\nTemporary password: ${pw}`;
+        rb.innerHTML = `<div class="banner ta-made">${I.check}<div><b>Password reset for ${b.dataset.name}.</b> Their old password no longer works. Send them:<div class="ta-creds">${escapeHtml(creds).replace(/\n/g, "<br>")}</div></div><button type="button" class="btn btn-sm ta-copy2">Copy</button></div>`;
+        rb.querySelector(".ta-copy2").addEventListener("click", () => { navigator.clipboard?.writeText(creds); toast("Copied"); });
+      } catch (err) { toast(err.message || "Couldn't reset the password"); sb.disabled = false; }
+    });
+    rb.querySelector(".ta-reset-pw").select();
+  }));
+
   const form = box.querySelector("#ta-add"), open = box.querySelector("#ta-add-open");
   open.addEventListener("click", () => { form.hidden = false; open.hidden = true; box.querySelector("#ta-made").innerHTML = ""; box.querySelector("#ta-pw").value = tempPw(); box.querySelector("#ta-name").focus(); });
   box.querySelector("#ta-add-cancel").addEventListener("click", () => { form.hidden = true; open.hidden = false; });
@@ -2131,7 +2160,9 @@ async function renderAccount(seq) {
       </div>
       <div class="form-section">
         <header><h2>Password</h2></header>
-        <div class="form-field"><label>New password (8+ characters)</label><input type="text" id="acc-pw" style="-webkit-text-security:disc" autocomplete="new-password"></div>
+        <div class="form-field"><label>New password (8+ characters)</label><input type="password" id="acc-pw" autocomplete="new-password"></div>
+        <div class="form-field" style="margin-top:12px"><label>Type it again</label><input type="password" id="acc-pw2" autocomplete="new-password"></div>
+        <label class="acc-show"><input type="checkbox" id="acc-pw-show"> Show password</label>
         <button class="btn btn-primary" id="acc-pw-save" style="margin-top:12px">Change password</button>
       </div>
       ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>Team and access</h2><span class="muted">Add logins and choose what each person can see</span></header><div id="team-access" class="loading">Loading…</div></div>` : ""}
@@ -2148,10 +2179,12 @@ async function renderAccount(seq) {
       toast("Saved"); render();
     } catch (e) { alert(e.message); }
   });
+  main.querySelector("#acc-pw-show").addEventListener("change", (e) => { ["#acc-pw", "#acc-pw2"].forEach((q) => { main.querySelector(q).type = e.target.checked ? "text" : "password"; }); });
   main.querySelector("#acc-pw-save").addEventListener("click", async () => {
-    const v = main.querySelector("#acc-pw").value;
+    const v = main.querySelector("#acc-pw").value, v2 = main.querySelector("#acc-pw2").value;
     if (v.length < 8) return alert("Use at least 8 characters.");
-    try { await changePassword(v); main.querySelector("#acc-pw").value = ""; toast("Password changed"); } catch (e) { alert(e.message); }
+    if (v !== v2) return alert("The two passwords don't match. Type them again.");
+    try { await changePassword(v); main.querySelector("#acc-pw").value = ""; main.querySelector("#acc-pw2").value = ""; toast("Password changed. Use it next time you sign in."); } catch (e) { alert(e.message); }
   });
   if (currentProfile?.is_admin) {
     const box = main.querySelector("#trash-list");
@@ -2635,7 +2668,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202611251322");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301152");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3036,7 +3069,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202611251322");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301152");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3130,7 +3163,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202611251322");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202611301152");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

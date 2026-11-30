@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202611251322";
+import { supabase } from "./supabase-client.js?v=202611301152";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -26,7 +26,19 @@ export async function setUserAccess(userId, level) {
 }
 // Creates a login through the admin-users Edge Function (needs the service key, so it can't run in the browser).
 export async function createUserLogin({ full_name, email, password, level }) {
-  const { data, error } = await supabase.functions.invoke("admin-users", { body: { full_name, email, password, level } });
+  return callAdminUsers({ full_name, email, password, level }, "Couldn't create the login");
+}
+// Sets a new temporary password for a user who forgot theirs (admins only, same Edge Function).
+export async function resetUserPassword(userId, password) {
+  const redeploy = "The admin-users function needs its latest code before it can reset passwords. Redeploy it in Supabase (Edge Functions → admin-users → Code).";
+  let r;
+  try { r = await callAdminUsers({ action: "reset_password", user_id: userId, password }, "Couldn't reset the password"); }
+  catch (e) { throw /valid email|their name/i.test(e.message) ? new Error(redeploy) : e; }
+  if (!r?.ok) throw new Error(redeploy);
+  return r;
+}
+async function callAdminUsers(body, fallback) {
+  const { data, error } = await supabase.functions.invoke("admin-users", { body });
   if (error) {
     let msg = "";
     try { msg = (await error.context.json()).error; } catch {}
@@ -35,7 +47,7 @@ export async function createUserLogin({ full_name, email, password, level }) {
     if (!msg && status === 404) msg = "Supabase can't find a function named admin-users. Check the name on the Edge Functions page.";
     if (!msg && /Failed to send/i.test(error.message || "")) msg = "Couldn't reach the admin-users function (blocked before it answered). Redeploy it with the latest code.";
     if (!msg && status) msg = `The admin-users function answered with an error (${status}). Check its Logs tab in Supabase.`;
-    throw new Error(msg || error.message || "Couldn't create the login");
+    throw new Error(msg || error.message || fallback);
   }
   if (data?.error) throw new Error(data.error);
   return data;

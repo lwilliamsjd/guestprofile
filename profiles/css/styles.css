@@ -837,3 +837,13 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .inq-glink-tags .pill { margin-left: 0; }
 .inq-glink-act { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 700px) { .inq-glink { flex-wrap: wrap; } }
+
+/* ---- admin password reset + confirm field ---- */
+.ta-ctrls { display: flex; align-items: center; gap: 10px; flex: none; }
+.ta-reset { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ta-reset svg { width: 13px; height: 13px; }
+.ta-reset-box { padding: 4px 0 14px; border-bottom: 1px solid var(--border); }
+.ta-reset-box .ta-add-actions { margin-top: 10px; }
+.ta-reset-box .banner { margin: 0; }
+.acc-show { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--grey); cursor: pointer; }
+@media (max-width: 700px) { .ta-ctrls { justify-content: space-between; } }
