@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202611301152";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202611301152";
-import { exportToExcel } from "./export.js?v=202611301152";
-import { wireImport } from "./import-export.js?v=202611301152";
+} from "./api.js?v=202611301204";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202611301204";
+import { exportToExcel } from "./export.js?v=202611301204";
+import { wireImport } from "./import-export.js?v=202611301204";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1626,7 +1626,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202611301152");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202611301204");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1646,7 +1646,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202611301152");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202611301204");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -2100,11 +2100,7 @@ async function renderNotificationsPage(route, seq) {
   container.innerHTML = `
     <div class="page-header">
       <div><h1>Notifications</h1>
-        <p class="muted">${
-          linked
-            ? `Activity by teammates on Meisters assigned to <strong>${escapeHtml(currentProfile.concierge)}</strong>, any comment that @mentions you, and new inquiries your team flags. The same list shows in Applicant Profiles. ${unread.length ? unread.length + " unread." : "You're caught up."}`
-            : `Your login isn't linked to a Concierge name yet, so only @mentions reach you here. Your admin can link it (see README).`
-        }</p>
+        <p class="muted">When a teammate @mentions you, and new inquiries flagged "Notify team". Never your own actions. The same list shows in Applicant Profiles. ${unread.length ? unread.length + " unread." : "You're caught up."}</p>
       </div>
       <div class="page-actions">
         ${unread.length ? `<button id="mark-all-btn" class="btn btn-ghost">${I.check} Mark all read</button>` : ""}
@@ -2134,7 +2130,7 @@ async function renderNotificationsPage(route, seq) {
           </div>`
             )
             .join("")
-        : `<div class="empty-state">Nothing yet. When a teammate comments on or logs activity for one of your Meisters, or @mentions you, it shows up here.</div>`
+        : `<div class="empty-state">Nothing yet. When a teammate @mentions you, or adds an inquiry flagged "Notify team", it shows up here.</div>`
     }
   `;
 
@@ -2187,13 +2183,8 @@ async function renderAccount(route, seq) {
 
       <form id="notif-form" class="form-card">
         <h3>${I.bell} Notifications</h3>
-        <p class="muted">${
-          currentProfile.concierge
-            ? `You're linked to Concierge <strong>${escapeHtml(currentProfile.concierge)}</strong>. You'll be notified when a teammate acts on a Meister assigned to ${escapeHtml(currentProfile.concierge)}.`
-            : `Your login isn't linked to a Concierge name yet, so notifications won't route to you. Your admin can link it (see README).`
-        }</p>
-        <label class="pref-row"><input type="checkbox" id="pref-comments" ${currentProfile.notify_comments ? "checked" : ""} /> Someone comments on an activity</label>
-        <label class="pref-row"><input type="checkbox" id="pref-activity" ${currentProfile.notify_activity ? "checked" : ""} /> Someone logs a call, text, email, or note</label>
+        <p class="muted">You're notified when a teammate @mentions you and when a new inquiry is flagged "Notify team". Your own actions never notify you.</p>
+        <label class="pref-row"><input type="checkbox" id="pref-comments" ${currentProfile.notify_comments ? "checked" : ""} /> Someone @mentions me</label>
         <p class="muted" style="margin:10px 0 12px">Email reminders aren't available yet; notifications show in the app (bell icon and a red dot on the Meister list).</p>
         <button class="btn btn-primary" type="submit">Save preferences</button>
       </form>
@@ -2279,7 +2270,6 @@ async function renderAccount(route, seq) {
     e.preventDefault();
     const prefs = {
       notify_comments: document.getElementById("pref-comments").checked,
-      notify_activity: document.getElementById("pref-activity").checked,
     };
     try {
       await setNotificationPrefs(prefs);

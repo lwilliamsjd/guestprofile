@@ -1297,3 +1297,53 @@ from guests g
 where g.invite_sent_at is not null
   and not exists (select 1 from interactions i where i.guest_id = g.id and i.kind = 'guest_invite');
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- NOTIFICATIONS: ONLY @MENTIONS AND "NOTIFY TEAM" INQUIRIES
+-- Logged calls, texts, emails, comments and follow-up assignments no longer
+-- notify anyone. Your own actions never notify you. Clears the old ones.
+-- Safe to run more than once.
+-- ============================================================
+create or replace function public.notify_concierge()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_meister_id uuid; v_actor_id uuid; v_actor_name text; v_snippet text; m record; p record;
+begin
+  delete from notifications where read_at is not null and read_at < now() - interval '90 days';
+  if tg_table_name <> 'interaction_comments' then return new; end if;  -- logged activity: no notification
+  v_actor_id := coalesce(new.created_by, auth.uid());
+  v_actor_name := new.created_by_name;
+  select i.meister_id into v_meister_id from interactions i where i.id = new.interaction_id;
+  if v_meister_id is null then return new; end if;
+  select id, name into m from meisters where id = v_meister_id;
+  v_snippet := left(regexp_replace(coalesce(new.body, ''), '\s+', ' ', 'g'), 120);
+  -- "@Full Name" anywhere in a comment notifies that teammate (never the person who wrote it)
+  for p in select id, full_name, notify_comments from profiles
+           where id is distinct from v_actor_id and coalesce(trim(full_name), '') <> '' loop
+    if position(lower('@' || p.full_name) in lower(new.body)) > 0 and coalesce(p.notify_comments, true) then
+      insert into notifications (user_id, actor_id, actor_name, kind, meister_id, interaction_id, message)
+      values (p.id, v_actor_id, v_actor_name, 'mention', v_meister_id, new.interaction_id,
+              coalesce(v_actor_name, 'Someone') || ' mentioned you on ' || m.name || ': ' || v_snippet);
+    end if;
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists notify_on_activity on interactions;
+drop trigger if exists notify_on_follow_up_assign on follow_ups;
+
+create or replace function public.notify_new_inquiry()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.notify_team then
+    insert into notifications (user_id, actor_id, actor_name, kind, inquiry_id, message)
+    select p.id, coalesce(new.created_by, auth.uid()), new.created_by_name, 'inquiry', new.id,
+           coalesce(nullif(trim(new.created_by_name), ''), 'Someone') || ' added a new inquiry: ' || new.name
+             || case when new.vip then ' (VIP)' else '' end
+    from profiles p
+    where p.id is distinct from coalesce(new.created_by, auth.uid());
+  end if;
+  return null;
+end $$;
+
+delete from notifications where kind in ('activity', 'comment', 'assigned') or actor_id = user_id;

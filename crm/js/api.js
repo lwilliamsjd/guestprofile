@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202611301152";
+import { supabase } from "./supabase-client.js?v=202611301204";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
@@ -28,7 +28,7 @@ export async function getCurrentProfile() {
   return data;
 }
 
-export async function setNotificationPrefs({ notify_comments, notify_activity }) {
+export async function setNotificationPrefs({ notify_comments, notify_activity = false }) {
   const { error } = await supabase.rpc("set_notification_prefs", { p_comments: notify_comments, p_activity: notify_activity });
   if (error) throw error;
 }

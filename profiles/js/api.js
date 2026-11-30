@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202611301152";
+import { supabase } from "./supabase-client.js?v=202611301204";
 
 // ---------- auth ----------
 export async function signIn(email, password) {

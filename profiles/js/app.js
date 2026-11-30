@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202611301152";
+} from "./api.js?v=202611301204";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202611301152";
-import { SUPABASE_URL } from "./config.js?v=202611301152";
+} from "./outputs.js?v=202611301204";
+import { SUPABASE_URL } from "./config.js?v=202611301204";
 
 const app = document.getElementById("app");
 
@@ -2130,7 +2130,7 @@ async function renderNotifications(seq) {
   const icon = (n) => (n.kind === "inquiry" ? I.inbox : n.kind === "comment" ? I.reply : n.kind === "mention" ? "@" : n.kind === "assigned" ? I.calendar || I.bell : I.notes);
   const sub = (n) => [n.kind === "inquiry" ? "Inquiries" : n.meisters?.name ? `CRM · ${n.meisters.name}` : "CRM", new Date(n.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })].join(" · ");
   main.innerHTML = `
-    <div class="page-header"><div><h1>Notifications</h1><p class="muted">Yours from both tools: new inquiries your team flags, plus your Concierge CRM activity. ${unread ? `${unread} unread.` : "You're caught up."}</p></div>
+    <div class="page-header"><div><h1>Notifications</h1><p class="muted">Yours from both tools: when a teammate @mentions you, and new inquiries flagged "Notify team". ${unread ? `${unread} unread.` : "You're caught up."}</p></div>
       ${unread ? `<button id="mark-all-btn" class="btn">${I.check}Mark all read</button>` : ""}</div>
     ${items.length ? groups.map(([label, list]) => `
       <div class="notif-day">${escapeHtml(label)}</div>
@@ -2668,7 +2668,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301152");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301204");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3069,7 +3069,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301152");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301204");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3163,7 +3163,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202611301152");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202611301204");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
