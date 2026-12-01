@@ -858,3 +858,6 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .inq-invbox.on .inq-invbox-box { background: #3ddc84; border-color: #3ddc84; color: #111; }
 .inq-invbox-at { font-weight: 500; color: var(--grey); }
 .inq-own-inv { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; font-size: 12.5px; }
+.match-flag.merged-flag { border-color: rgba(61, 220, 132, .45); background: rgba(61, 220, 132, .06); }
+.match-flag.merged-flag > svg { color: var(--green); }
+.match-flag.merged-flag b .muted { font-weight: 400; margin: 0; }

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612011344";
+import { supabase } from "./supabase-client.js?v=202612011355";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -353,6 +353,11 @@ export async function meisterGuestMatches(names) {
 // invite email went out. Guest and Meister details only for CRM users. Empty until the SQL is run.
 export async function inquiryGuestLinks(inquiryId) {
   const { data, error } = await supabase.rpc("inquiry_guest_links", inquiryId ? { p_inquiry: inquiryId } : {});
+  return error ? [] : data || [];
+}
+// Entries that share an email with another entry (merged automatically). Empty until the SQL is run.
+export async function inquiryEmailSiblings() {
+  const { data, error } = await supabase.rpc("inquiry_email_siblings");
   return error ? [] : data || [];
 }
 export async function mergeGuestInquiry(guestId, inquiryId) {

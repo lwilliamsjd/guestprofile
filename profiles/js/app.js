@@ -5,16 +5,16 @@ import {
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
-  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
+  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612011344";
+} from "./api.js?v=202612011355";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612011344";
-import { SUPABASE_URL } from "./config.js?v=202612011344";
+} from "./outputs.js?v=202612011355";
+import { SUPABASE_URL } from "./config.js?v=202612011355";
 
 const app = document.getElementById("app");
 
@@ -2254,7 +2254,8 @@ function paintInquiryBadge() {
 }
 const normPhone = (s) => { let d = String(s || "").replace(/\D/g, ""); if (d.length === 11 && d[0] === "1") d = d.slice(1); return d.length >= 7 ? d : ""; };
 // Possible duplicates inside the list: same name, same email or same phone as another inquiry.
-function duplicateMap(rows) {
+// Records already merged (same email) aren't duplicates of each other.
+function duplicateMap(rows, linked = () => false) {
   const keyed = new Map();
   const add = (k, r) => { if (!k) return; if (!keyed.has(k)) keyed.set(k, []); keyed.get(k).push(r); };
   rows.forEach((r) => { const n = normName(r.name); add(n.length > 2 && "n:" + n, r); add(normEmail(r.email) && "e:" + normEmail(r.email), r); add(normPhone(r.phone) && "p:" + normPhone(r.phone), r); });
@@ -2262,7 +2263,10 @@ function duplicateMap(rows) {
   for (const [k, group] of keyed) {
     if (group.length < 2) continue;
     const why = k[0] === "n" ? "name" : k[0] === "e" ? "email" : "phone";
-    group.forEach((r) => { const cur = out.get(r.id) || new Set(); cur.add(why); out.set(r.id, cur); });
+    group.forEach((r) => {
+      if (!group.some((o) => o.id !== r.id && !linked(r.id, o.id))) return;
+      const cur = out.get(r.id) || new Set(); cur.add(why); out.set(r.id, cur);
+    });
   }
   return out;
 }
@@ -2305,14 +2309,13 @@ function inviteTag(links, r = null) {
   return sent ? `<span class="pill inq-inv" title="Invite email sent ${fmtWhen(sent.invite_sent_at)}${sent.invite_sent_by_name ? ` by ${escapeHtml(sent.invite_sent_by_name)}` : ""} (from the Meister's Guests tab)">${I.mail}Invite email sent · ${fmtShortWhen(sent.invite_sent_at)}</span>` : "";
 }
 function mergedLine(links) {
-  const all = links || [], merged = all.filter((l) => l.how === "merged");
+  const all = links || [], merged = all.filter((l) => l.how === "merged" || l.how === "email");
   const m = merged.length ? merged : all;
   if (!m.length) return "";
   const crm = m.some((l) => l.meister_id);
   const txt = crm ? m.map((l) => `${escapeHtml(l.meister_name || "a Meister")}${l.guest_status ? ` · ${escapeHtml(l.guest_status)}` : ""}`).join("; ") : "";
   if (merged.length) return `<div class="inq-mg inq-merged" title="Merged with a guest on a Meister's Guests tab">${I.merge}${crm ? `Merged · Meister guest: ${txt}` : "Merged with a Meister's guest"}</div>`;
-  const why = m[0].how === "email" ? "same email" : "same name and ZIP";
-  return `<div class="inq-mg" title="Same person as a guest on a Meister's Guests tab (${why}). Open it to merge.">${I.users}${crm ? `Meister guest: ${txt} (${why})` : `On a Meister's guest list (${why})`}</div>`;
+  return `<div class="inq-mg" title="Same person as a guest on a Meister's Guests tab (same name and ZIP). Open it to merge.">${I.users}${crm ? `Meister guest: ${txt} (same name and ZIP)` : `On a Meister's guest list (same name and ZIP)`}</div>`;
 }
 const isL3 = (r) => Array.isArray(r.gih_levels) && r.gih_levels.includes(3);
 const gihText = (l) => (Array.isArray(l) && l.length ? `GIH ${[...l].sort().join(" · ")}` : "");
@@ -2334,13 +2337,22 @@ async function renderInquiries(seq, src = "direct") {
   const linkMap = new Map();
   (await inquiryGuestLinks().catch(() => [])).forEach((l) => { if (!linkMap.has(l.inquiry_id)) linkMap.set(l.inquiry_id, []); linkMap.get(l.inquiry_id).push(l); });
   const linksOf = (r) => linkMap.get(r.id);
+  const sibMap = new Map();
+  (await inquiryEmailSiblings().catch(() => [])).forEach((x) => { if (!sibMap.has(x.inquiry_id)) sibMap.set(x.inquiry_id, []); sibMap.get(x.inquiry_id).push(x); });
+  const sibLine = (r) => {
+    const sb = sibMap.get(r.id);
+    if (!sb?.length) return "";
+    const other = sb.filter((x) => (x.sibling_source || "direct") !== src), same = sb.length - other.length;
+    const parts = [other.length ? `also in ${src === "website" ? "Inquiries" : "Level 3 Data"}` : "", same ? `${same} more ${src === "website" ? "Level 3" : "Inquiries"} ${same === 1 ? "entry" : "entries"}` : ""].filter(Boolean);
+    return `<div class="inq-mg inq-merged" title="Same email, so these records are merged automatically and share their details">${I.merge}Merged · ${parts.join(" · ")}</div>`;
+  };
   const invSent = (r) => !!r.invite_sent_at || (linksOf(r) || []).some((l) => l.invite_sent_at);
   if (seq !== renderSeq) return;
   const lastSeen = seen.seen_at || new Date(Date.now() - 14 * 86400000).toISOString();
   const isNewForMe = (r) => src === "direct" && r.notify_team && r.created_at > lastSeen && r.created_by !== currentProfile.id;
   const latestNote = new Map();
   notes.forEach((n) => { if (!latestNote.has(n.inquiry_id)) latestNote.set(n.inquiry_id, n); });
-  const dups = duplicateMap(everyone); // duplicates are checked across both pages (light rows: name, email, phone)
+  const dups = duplicateMap(everyone, (a, b) => (sibMap.get(a) || []).some((x) => x.sibling_id === b)); // duplicates are checked across both pages (light rows: name, email, phone)
   if (src === "direct" && !seen.missing) { markInquiriesSeen(currentProfile.id).catch(() => {}); inqAlert = { count: 0, checked: true }; paintInquiryBadge(); }
 
   function draw() {
@@ -2410,7 +2422,7 @@ async function renderInquiries(seq, src = "direct") {
                 <div class="cell-sub muted">${escapeHtml([r.email, fmtPhone(r.phone)].filter(Boolean).join(" · "))}</div>
                 ${ownInvite(r, linksOf(r)) ? `<div>${inviteBox(r, "sm")}</div>` : ""}
                 ${r.gih3_added_at ? `<div class="inq-auto" title="This guest showed up in the website Level 3 export, so GIH Level 3 was added automatically">${I.check}GIH 3 added by Level 3 import · ${fmtDate(r.gih3_added_at)}</div>` : ""}
-                ${dup ? `<div class="inq-dup" title="Another inquiry has the same ${[...dup].join(", ")}">${I.warn}Possible duplicate (same ${[...dup].join(", ")})</div>` : ""}${mergedLine(linksOf(r)) || meisterGuestLine(mgOf(r), true)}</td>
+                ${sibLine(r)}${dup?.size ? `<div class="inq-dup" title="Another inquiry has the same ${[...dup].join(", ")}">${I.warn}Possible duplicate (same ${[...dup].join(", ")})</div>` : ""}${mergedLine(linksOf(r)) || meisterGuestLine(mgOf(r), true)}</td>
               <td><span class="pill pill-method m-${(r.method || "Other").toLowerCase()}">${escapeHtml(r.method || "Other")}</span>${r.method === "Referral" && r.referred_by ? `<div class="cell-sub muted">from ${escapeHtml(r.referred_by)}</div>` : ""}</td>
               <td>${escapeHtml(inqLocation(r))}</td>
               <td>${escapeHtml(r.closest_dealer || "")}${r.closest_dealer_miles != null && r.closest_dealer ? `<div class="cell-sub muted">${r.closest_dealer_miles < 1 ? "under 1 mi" : `about ${Math.round(r.closest_dealer_miles)} mi`}</div>` : ""}</td>
@@ -2627,18 +2639,22 @@ async function renderInquiryForm(route, seq) {
   // inquiry, or same name on an applicant profile.
   function paintMatches() {
     const n = normName($("i-name").value), em = normEmail($("i-email").value), ph = normPhone($("i-phone").value);
-    const rows = [];
+    const rows = [], same = [];
     for (const o of others) {
+      if (em && normEmail(o.email) === em) {   // same email = same person, merged automatically
+        same.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "website" ? "Level 3 Data" : "Inquiries"} ${o.received_on ? fmtDate(o.received_on) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""}${o.status === "Moved" ? ` · <b>moved to profiles</b>` : ""}`);
+        continue;
+      }
       const why = [n.length > 2 && normName(o.name) === n && "name", em && normEmail(o.email) === em && "email", ph && normPhone(o.phone) === ph && "phone"].filter(Boolean);
       if (why.length) rows.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "website" ? "Level 3 Data" : "inquiry"} ${o.received_on ? fmtDate(o.received_on) : ""}${o.email ? " · " + escapeHtml(o.email) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""} <span class="muted">(same ${why.join(" and ")})</span>`);
     }
     if (n.length > 2) for (const p of profiles) if (normName(p.name) === n && p.id !== rec?.applicant_id) rows.push(`<a href="#/p/${p.id}" target="_blank" rel="noopener">${escapeHtml(p.name)}</a> · applicant profile${p.preferred_dealer ? " · " + escapeHtml(p.preferred_dealer) : ""} <span class="muted">(same name)</span>`);
-    if (n.length > 2 && guestHits.key === n) rows.push(...meisterGuestLine(guestHits.rows, false, rec?.id || null));
-    $("i-match").innerHTML = inquiryMatchHtml(rows, "Possible match already on file");
+    if (n.length > 2 && guestHits.key === n) rows.push(...meisterGuestLine(guestHits.rows.filter((m) => !(m.guest_id && linkedGuestIds.has(m.guest_id)) && m.merged_inquiry_id !== rec?.id), false, rec?.id || null));
+    $("i-match").innerHTML = (same.length ? `<div class="match-flag merged-flag">${I.merge}<div><b>${rec ? "Merged records" : "Will be merged automatically"} <span class="muted">(same email: they share the invite email, GIH Level 3, ZIP, phone and profile status)</span></b>${same.map((m) => `<div class="match-row">${m}</div>`).join("")}</div></div>` : "") + inquiryMatchHtml(rows, "Possible match already on file");
     if (n.length > 2 && guestHits.key !== n) lookupGuests(n, $("i-name").value);
   }
   // names on Meisters' Guests tabs are looked up on the server (a short pause after typing)
-  let guestHits = { key: "", rows: [] }, guestTimer;
+  let guestHits = { key: "", rows: [] }, guestTimer, linkedGuestIds = new Set();
   function lookupGuests(key, raw) {
     clearTimeout(guestTimer);
     guestTimer = setTimeout(async () => {
@@ -2665,13 +2681,17 @@ async function renderInquiryForm(route, seq) {
       return;
     }
     const why = { email: "same email", name_zip: "same name and ZIP" };
-    box.innerHTML = links.length ? `<div class="inq-glinks">${links.sort((a, b) => (a.how === "merged" ? 0 : 1) - (b.how === "merged" ? 0 : 1)).map((l) => {
+    const isMerged = (l) => l.how === "merged" || l.how === "email";
+    linkedGuestIds = new Set(links.filter((l) => l.guest_id).map((l) => l.guest_id));
+    paintMatches();
+    box.innerHTML = links.length ? `<div class="inq-glinks">${links.sort((a, b) => (isMerged(a) ? 0 : 1) - (isMerged(b) ? 0 : 1)).map((l) => {
       const crm = !!l.meister_id;
       const src2 = l.invite_sent_at ? l : rec.invite_sent_at ? rec : null;
       const inv = src2 ? `<span class="pill inq-inv">${I.mail}Invite email sent · ${fmtWhen(src2.invite_sent_at)}${src2.invite_sent_by_name ? ` by ${escapeHtml(src2.invite_sent_by_name)}` : ""}</span>` : `<span class="pill inq-inv-no">${I.mail}Invite email not sent yet</span>`;
       const who = crm ? `<b>${escapeHtml(l.guest_name)}</b> on ${escapeHtml(l.meister_name || "a Meister")}'s Guests tab${l.dealership ? ` · ${escapeHtml(l.dealership)}` : ""}${l.guest_status ? ` · <b>${escapeHtml(l.guest_status)}</b>` : ""}` : `a guest a Meister nominated`;
-      return `<div class="inq-glink ${l.how === "merged" ? "merged" : ""}">${l.how === "merged" ? I.merge : I.users}<div class="inq-glink-body"><div>${l.how === "merged" ? "Merged with " : "Also "}${who}${l.how !== "merged" ? ` <span class="muted">(${why[l.how] || "match"})</span>` : ""}</div><div class="inq-glink-tags">${inv}</div></div>
-        ${crm ? `<div class="inq-glink-act"><a class="btn btn-sm" href="../crm/#/meister/${l.meister_id}/guests/${l.guest_id}" target="_blank" rel="noopener">Open in CRM</a>${l.how === "merged" ? `<button type="button" class="btn btn-sm" data-unmerge-guest="${l.guest_id}">Unmerge</button>` : `<button type="button" class="btn btn-sm btn-primary inq-merge-btn" data-merge-guest="${l.guest_id}" data-merge-name="${escapeHtml(l.guest_name)}">${I.merge}Merge</button>`}</div>` : ""}</div>`;
+      const auto = l.how === "email" || l.same_email;
+      return `<div class="inq-glink ${isMerged(l) ? "merged" : ""}">${isMerged(l) ? I.merge : I.users}<div class="inq-glink-body"><div>${isMerged(l) ? "Merged with " : "Also "}${who}${auto ? ` <span class="muted">(automatic, same email)</span>` : !isMerged(l) ? ` <span class="muted">(${why[l.how] || "match"})</span>` : ""}</div><div class="inq-glink-tags">${inv}</div></div>
+        ${crm ? `<div class="inq-glink-act"><a class="btn btn-sm" href="../crm/#/meister/${l.meister_id}/guests/${l.guest_id}" target="_blank" rel="noopener">Open in CRM</a>${auto ? "" : l.how === "merged" ? `<button type="button" class="btn btn-sm" data-unmerge-guest="${l.guest_id}">Unmerge</button>` : `<button type="button" class="btn btn-sm btn-primary inq-merge-btn" data-merge-guest="${l.guest_id}" data-merge-name="${escapeHtml(l.guest_name)}">${I.merge}Merge</button>`}</div>` : ""}</div>`;
     }).join("")}</div>` : "";
   }
   paintGuestLinks();
@@ -2707,7 +2727,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011344");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011355");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3108,7 +3128,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011344");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011355");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3202,7 +3222,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011344");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011355");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

@@ -1506,3 +1506,234 @@ revoke execute on function public.reopen_guest_inquiries(uuid) from anon, authen
 -- catch up everyone already linked
 select public.auto_move_inquiries() as moved_now;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SAME EMAIL = SAME PERSON
+-- Meister guests, Inquiries and Level 3 Data entries that share an email are merged
+-- automatically and share their details: the guest is merged with the entry, the
+-- invite email checkbox, GIH Level 3, a blank ZIP or phone, and "moved to profiles"
+-- all stay in step across every record with that email.
+-- Run after the PROFILE LINKED TO A MEISTER GUEST block. Safe to run more than once.
+-- ============================================================
+update inquiries set email = nullif(trim(email), '') where email is distinct from nullif(trim(email), '');
+update guests set email = nullif(trim(email), '') where email is distinct from nullif(trim(email), '');
+create index if not exists guests_email_idx on guests (lower(email));
+
+-- keep emails trimmed so matching is exact
+create or replace function public.trim_email()
+returns trigger language plpgsql as $$
+begin new.email := nullif(trim(new.email), ''); return new; end $$;
+drop trigger if exists inquiries_trim_email on inquiries;
+create trigger inquiries_trim_email before insert or update of email on inquiries for each row execute procedure public.trim_email();
+drop trigger if exists guests_trim_email on guests;
+create trigger guests_trim_email before insert or update of email on guests for each row execute procedure public.trim_email();
+
+-- Bring every record with this email into step. Re-entry is blocked while it runs.
+create or replace function public.link_same_email(p_email text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  e text := lower(trim(coalesce(p_email, '')));
+  v_inq uuid; v_inv timestamptz; v_inv_by text; v_l3 boolean; v_batch uuid; v_zip text; v_phone text; v_app uuid; v_app_name text;
+begin
+  if e = '' or position('@' in e) = 0 then return; end if;
+  if coalesce(current_setting('app.same_email_sync', true), '') = '1' then return; end if;
+  perform set_config('app.same_email_sync', '1', true);
+
+  -- the entry a guest merges with: a direct inquiry first, then the oldest
+  select id into v_inq from inquiries where lower(email) = e order by (source = 'website'), created_at limit 1;
+  if v_inq is not null then
+    update guests set inquiry_id = v_inq, merged_at = now(), merged_by_name = 'Automatic (same email)'
+     where lower(email) = e and (inquiry_id is null or inquiry_id not in (select id from inquiries where lower(email) = e));
+  end if;
+
+  -- invite email: the earliest one counts for everyone
+  select t.at, t.by into v_inv, v_inv_by from (
+    select invite_sent_at as at, invite_sent_by_name as by from inquiries where lower(email) = e and invite_sent_at is not null
+    union all
+    select invite_sent_at, invite_sent_by_name from guests where lower(email) = e and invite_sent_at is not null
+  ) t order by t.at limit 1;
+  if v_inv is not null then
+    update inquiries set invite_sent_at = v_inv, invite_sent_by_name = v_inv_by where lower(email) = e and invite_sent_at is null;
+    update guests set invite_sent_at = v_inv, invite_sent_by_name = v_inv_by where lower(email) = e and invite_sent_at is null;
+  end if;
+
+  -- GIH Level 3 on one means GIH Level 3 on all
+  select bool_or(3 = any(coalesce(gih_levels, '{}'))) into v_l3 from inquiries where lower(email) = e;
+  v_l3 := coalesce(v_l3, false) or exists (select 1 from guests where lower(email) = e and gih_level3);
+  if v_l3 then
+    select import_batch into v_batch from inquiries where lower(email) = e and 3 = any(coalesce(gih_levels, '{}')) and import_batch is not null order by imported_at desc nulls last limit 1;
+    update inquiries set gih_levels = array_append(coalesce(gih_levels, '{}'), 3::smallint),
+           gih3_added_at = case when v_batch is not null then now() else gih3_added_at end,
+           gih3_batch = coalesce(v_batch, gih3_batch)
+     where lower(email) = e and not (3 = any(coalesce(gih_levels, '{}')));
+    update guests set gih_level3 = true,
+           gih3_added_at = case when v_batch is not null then now() else gih3_added_at end,
+           gih3_batch = coalesce(v_batch, gih3_batch)
+     where lower(email) = e and not gih_level3;
+  end if;
+
+  -- fill a blank ZIP or phone from another record
+  select z into v_zip from (select public.zip5(zip) z from inquiries where lower(email) = e union all select public.zip5(zip) from guests where lower(email) = e) t where z is not null limit 1;
+  if v_zip is not null then
+    update inquiries set zip = v_zip where lower(email) = e and coalesce(zip, '') = '';
+    update guests set zip = v_zip where lower(email) = e and coalesce(zip, '') = '';
+  end if;
+  select phone into v_phone from inquiries where lower(email) = e and coalesce(phone, '') <> '' limit 1;
+  if v_phone is not null then update inquiries set phone = v_phone where lower(email) = e and coalesce(phone, '') = ''; end if;
+
+  -- a profile started from one entry closes out the others
+  select applicant_id into v_app from inquiries where lower(email) = e and status = 'Moved' and applicant_id is not null order by (moved_via is null) desc, moved_at limit 1;
+  if v_app is not null then
+    select name into v_app_name from applicants where id = v_app;
+    update inquiries set status = 'Moved', applicant_id = v_app, moved_at = now(), moved_by_name = v_app_name, moved_via = 'email'
+     where lower(email) = e and status <> 'Moved';
+  end if;
+
+  perform set_config('app.same_email_sync', '', true);
+end $$;
+
+
+-- Inquiries: a new entry, or a change to one, brings its email group into step
+create or replace function public.inquiries_same_email()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  if coalesce(current_setting('app.same_email_sync', true), '') = '1' then return null; end if;
+  if tg_op = 'INSERT' then
+    for e in select distinct lower(n.email) from new_rows n
+             where coalesce(n.email, '') <> ''
+               and (exists (select 1 from inquiries i where lower(i.email) = lower(n.email) and i.id <> n.id)
+                    or exists (select 1 from guests g where lower(g.email) = lower(n.email))) loop
+      perform public.link_same_email(e);
+    end loop;
+    return null;
+  end if;
+  -- UPDATE (row level)
+  if coalesce(new.email, '') = '' then return null; end if;
+  if old.invite_sent_at is not null and new.invite_sent_at is null then   -- unchecked: clear it everywhere
+    perform set_config('app.same_email_sync', '1', true);
+    update inquiries set invite_sent_at = null, invite_sent_by_name = null where lower(email) = lower(new.email) and id <> new.id and invite_sent_at is not null;
+    update guests set invite_sent_at = null, invite_sent_by_name = null where lower(email) = lower(new.email) and invite_sent_at is not null;
+    perform set_config('app.same_email_sync', '', true);
+  end if;
+  if old.status = 'Moved' and new.status = 'Open' and coalesce(old.moved_via, '') <> 'email' then   -- Undo: reopen the ones that followed it
+    perform set_config('app.same_email_sync', '1', true);
+    update inquiries set status = 'Open', applicant_id = null, moved_at = null, moved_by_name = null, moved_via = null
+     where lower(email) = lower(new.email) and moved_via = 'email' and applicant_id = old.applicant_id;
+    perform set_config('app.same_email_sync', '', true);
+    return null;
+  end if;
+  perform public.link_same_email(new.email);
+  return null;
+end $$;
+drop trigger if exists inquiries_same_email_ins on inquiries;
+create trigger inquiries_same_email_ins after insert on inquiries
+  referencing new table as new_rows for each statement execute procedure public.inquiries_same_email();
+drop trigger if exists inquiries_same_email_upd on inquiries;
+create trigger inquiries_same_email_upd after update of email, invite_sent_at, gih_levels, zip, phone, status on inquiries
+  for each row execute procedure public.inquiries_same_email();
+
+-- Meister guests: same idea
+create or replace function public.guests_same_email()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('app.same_email_sync', true), '') = '1' then return null; end if;
+  if coalesce(new.email, '') = '' then return null; end if;
+  if tg_op = 'UPDATE' and old.invite_sent_at is not null and new.invite_sent_at is null then
+    perform set_config('app.same_email_sync', '1', true);
+    update inquiries set invite_sent_at = null, invite_sent_by_name = null where lower(email) = lower(new.email) and invite_sent_at is not null;
+    update guests set invite_sent_at = null, invite_sent_by_name = null where lower(email) = lower(new.email) and id <> new.id and invite_sent_at is not null;
+    perform set_config('app.same_email_sync', '', true);
+    return null;
+  end if;
+  perform public.link_same_email(new.email);
+  return null;
+end $$;
+drop trigger if exists guests_same_email on guests;
+create trigger guests_same_email after insert or update of email, invite_sent_at, gih_level3, zip, inquiry_id on guests
+  for each row execute procedure public.guests_same_email();
+
+-- Every entry with the same email as another (for the "merged" marks on Inquiries / Level 3 Data)
+create or replace function public.inquiry_email_siblings()
+returns table (inquiry_id uuid, sibling_id uuid, sibling_source text, sibling_name text)
+language sql security definer stable set search_path = public as $$
+  select a.id, b.id, coalesce(b.source, 'direct'), b.name
+  from inquiries a join inquiries b on lower(a.email) = lower(b.email) and a.id <> b.id
+  where coalesce(a.email, '') <> '' and auth.uid() is not null;
+$$;
+
+create or replace function public.undo_inquiry_import(p_batch uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_latest uuid; v_owner uuid; v_paths text[]; v_deleted int; v_kept int; v_ui int; v_ug int;
+begin
+  select id, imported_by into v_latest, v_owner from inquiry_imports where undone_at is null order by imported_at desc limit 1;
+  if v_latest is null then  -- imports from before the log existed
+    select import_batch, created_by into v_latest, v_owner from inquiries where import_batch is not null
+      order by imported_at desc nulls last, created_at desc limit 1;
+  end if;
+  if v_latest is null or v_latest <> p_batch then raise exception 'Only the most recent import can be undone'; end if;
+  if not (public.is_admin() or v_owner = auth.uid()) then raise exception 'Only the person who ran this import, or an admin, can undo it'; end if;
+  perform set_config('app.same_email_sync', '1', true);  -- undo exactly what the import did, without re-syncing
+  select coalesce(array_agg(f.path), '{}') into v_paths from inquiry_files f join inquiries i on i.id = f.inquiry_id
+    where i.import_batch = p_batch and (i.status <> 'Moved' or i.moved_via in ('guest', 'email'));
+  select count(*) into v_kept from inquiries where import_batch = p_batch and status = 'Moved' and coalesce(moved_via, '') not in ('guest', 'email');
+  delete from inquiries where import_batch = p_batch and (status <> 'Moved' or moved_via in ('guest', 'email'));
+  get diagnostics v_deleted = row_count;
+  update inquiries set import_batch = null where import_batch = p_batch;
+  update inquiries set gih_levels = array_remove(gih_levels, 3::smallint), gih3_added_at = null, gih3_batch = null where gih3_batch = p_batch;
+  get diagnostics v_ui = row_count;
+  update guests set gih_level3 = false, gih3_added_at = null, gih3_batch = null where gih3_batch = p_batch;
+  get diagnostics v_ug = row_count;
+  update inquiry_imports set undone_at = now() where id = p_batch;
+  perform set_config('app.same_email_sync', '', true);
+  return json_build_object('deleted', v_deleted, 'kept', v_kept, 'unmarked', v_ui + v_ug, 'paths', v_paths);
+end $$;
+
+revoke execute on function public.link_same_email(text) from anon, authenticated;
+revoke execute on function public.inquiry_email_siblings() from anon;
+
+-- Links now say whether the guest and entry share an email (those merges are automatic)
+drop function if exists public.inquiry_guest_links(uuid);
+create or replace function public.inquiry_guest_links(p_inquiry uuid default null)
+returns table (inquiry_id uuid, how text, guest_name text, invite_sent_at timestamptz, invite_sent_by_name text,
+               guest_id uuid, guest_status text, meister_id uuid, meister_name text, dealership text, same_email boolean)
+language sql security definer stable set search_path = public as $$
+  with gs as (
+    select g.*, m.name as m_name, m.dealership as m_deal from guests g join meisters m on m.id = g.meister_id where m.deleted_at is null
+  ), l as (
+    select i.id as iid, 1 as rank, 'merged' as how, coalesce(lower(i.email) = lower(gs.email), false) as se, gs.* from gs join inquiries i on i.id = gs.inquiry_id
+     where p_inquiry is null or i.id = p_inquiry
+    union all
+    select i.id, 2, 'email', true, gs.* from gs join inquiries i on coalesce(gs.email, '') <> '' and lower(i.email) = lower(gs.email)
+     where (p_inquiry is null or i.id = p_inquiry) and i.id is distinct from gs.inquiry_id
+    union all
+    select i.id, 3, 'name_zip', false, gs.* from gs join inquiries i on public.norm_person_name(i.name) = public.norm_person_name(gs.guest_name)
+     where length(public.norm_person_name(gs.guest_name)) > 2 and public.zip5(gs.zip) is not null and public.zip5(i.zip) = public.zip5(gs.zip)
+       and (p_inquiry is null or i.id = p_inquiry) and i.id is distinct from gs.inquiry_id
+  )
+  select distinct on (l.iid, l.id) l.iid, l.how, l.guest_name, l.invite_sent_at, l.invite_sent_by_name,
+         case when public.has_crm_access() then l.id end,
+         case when public.has_crm_access() then l.guest_status end,
+         case when public.has_crm_access() then l.meister_id end,
+         case when public.has_crm_access() then l.m_name end,
+         case when public.has_crm_access() then l.m_deal end,
+         l.se
+  from l where auth.uid() is not null
+  order by l.iid, l.id, l.rank;
+$$;
+revoke execute on function public.inquiry_guest_links(uuid) from anon;
+
+-- catch up: every email that shows up on more than one record
+do $$
+declare e text;
+begin
+  for e in select k from (
+      select lower(email) k from inquiries where coalesce(email, '') <> ''
+      union all select lower(email) from guests where coalesce(email, '') <> ''
+    ) t group by k having count(*) > 1 loop
+    perform public.link_same_email(e);
+  end loop;
+end $$;
+select public.auto_move_inquiries() as moved_now;
+notify pgrst, 'reload schema';

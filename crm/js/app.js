@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612011344";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612011344";
-import { exportToExcel } from "./export.js?v=202612011344";
-import { wireImport } from "./import-export.js?v=202612011344";
+} from "./api.js?v=202612011355";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612011355";
+import { exportToExcel } from "./export.js?v=202612011355";
+import { wireImport } from "./import-export.js?v=202612011355";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1626,7 +1626,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612011344");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612011355");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1646,7 +1646,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612011344");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612011355");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -2805,7 +2805,7 @@ async function renderMeister(route, seq) {
       ]);
       const [mergedInqs, cands] = await Promise.all([
         getInquiriesByIds([...new Set(guests.map((g) => g.inquiry_id).filter(Boolean))]).catch(() => []),
-        guestInquiryCandidates(guests.filter((g) => !g.inquiry_id).map((g) => g.id)).catch(() => null),
+        guestInquiryCandidates(guests.map((g) => g.id)).catch(() => null),
       ]);
       guestInq = { byId: new Map(mergedInqs.map((i) => [i.id, i])), cands: new Map(), ready: cands !== null };
       (cands || []).forEach((c) => { if (!guestInq.cands.has(c.guest_id)) guestInq.cands.set(c.guest_id, []); guestInq.cands.get(c.guest_id).push(c); });
@@ -3700,11 +3700,15 @@ function inqMeta(i) {
   return [inqSrc(i).label, i.received_on ? `received ${fmtDate(i.received_on)}` : "", (i.gih_levels || []).includes(3) ? "GIH 3" : "", i.email || ""].filter(Boolean).map(escapeHtml).join(" · ");
 }
 function guestInquiryHtml(g) {
-  if (g.inquiry_id) {
-    const i = guestInq.byId.get(g.inquiry_id) || { id: g.inquiry_id, name: "Linked inquiry" };
-    return `<span class="g-inq-merged">${I.merge}<a href="${inqLink(i)}" target="_blank" rel="noopener"><b>${escapeHtml(i.name)}</b></a><span class="muted">${inqMeta(i)}${g.merged_at ? ` · merged ${fmtDate(g.merged_at)}${g.merged_by_name ? ` by ${escapeHtml(g.merged_by_name)}` : ""}` : ""}</span><button type="button" class="link-btn g-unmerge" data-gunmerge="${g.id}">Unmerge</button></span>`;
-  }
-  const cs = (guestInq.cands.get(g.id) || []).slice().sort((a, b) => ["email", "name_zip", "name"].indexOf(a.why) - ["email", "name_zip", "name"].indexOf(b.why)).slice(0, 3);
+  const all = guestInq.cands.get(g.id) || [];
+  const sameEmail = all.filter((c) => c.why === "email");   // same email = merged automatically
+  const merged = [];
+  if (g.inquiry_id) merged.push({ ...(guestInq.byId.get(g.inquiry_id) || { id: g.inquiry_id, name: "Linked inquiry" }), _main: true });
+  sameEmail.forEach((c) => merged.push({ ...c, id: c.inquiry_id }));
+  const sameAsGuest = (i) => g.email && i.email && i.email.trim().toLowerCase() === g.email.trim().toLowerCase();
+  const mergedHtml = merged.map((i) => `<span class="g-inq-merged">${I.merge}<a href="${inqLink(i)}" target="_blank" rel="noopener"><b>${escapeHtml(i.name)}</b></a><span class="muted">${inqMeta(i)}${sameAsGuest(i) ? " · automatic, same email" : i._main && g.merged_at ? ` · merged ${fmtDate(g.merged_at)}${g.merged_by_name ? ` by ${escapeHtml(g.merged_by_name)}` : ""}` : ""}</span>${i._main && !sameAsGuest(i) ? `<button type="button" class="link-btn g-unmerge" data-gunmerge="${g.id}">Unmerge</button>` : ""}</span>`).join("");
+  if (merged.length) return mergedHtml;
+  const cs = all.filter((c) => c.why !== "email").sort((a, b) => ["name_zip", "name"].indexOf(a.why) - ["name_zip", "name"].indexOf(b.why)).slice(0, 3);
   return `${cs.map((c) => `<div class="g-inq-cand ${c.why !== "name" ? "strong" : ""}">${I.warn}<span>Possible match: <a href="${inqLink(c)}" target="_blank" rel="noopener"><b>${escapeHtml(c.name)}</b></a> <span class="muted">(${inqWhy[c.why] || "match"}) · ${inqMeta(c)}</span></span><button type="button" class="btn btn-sm" data-gmerge="${g.id}" data-inq="${c.inquiry_id}">Merge</button></div>`).join("")}
     <span class="g-inq-none">${cs.length ? "" : `<span class="muted">Not merged with an inquiry</span>`}<button type="button" class="link-btn" data-gfind="${g.id}">${cs.length ? "Find a different inquiry" : "Merge with an inquiry"}…</button></span>`;
 }
