@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202611301204";
+} from "./api.js?v=202612011203";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202611301204";
-import { SUPABASE_URL } from "./config.js?v=202611301204";
+} from "./outputs.js?v=202612011203";
+import { SUPABASE_URL } from "./config.js?v=202612011203";
 
 const app = document.getElementById("app");
 
@@ -2279,8 +2279,29 @@ function meisterGuestLine(ms, compact = false, recId = null) {
 }
 // Meister guests tied to an inquiry (merged, or a sure match) and the invite email tag
 const fmtShortWhen = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
-function inviteTag(links) {
-  const sent = (links || []).filter((l) => l.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0];
+// The inquiry's own invite checkbox: for Level 3 entries not on any Meister's guest list
+const ownInvite = (r, links) => isL3(r) && !(links || []).length;
+function inviteBox(r, cls = "") {
+  const on = !!r.invite_sent_at;
+  return `<label class="inq-invbox ${on ? "on" : ""} ${cls}" data-invite="${r.id}" title="${on ? "Click to clear" : "Check once the invite email to schedule a time has gone out"}"><input type="checkbox" ${on ? "checked" : ""} hidden><span class="inq-invbox-box">${I.check}</span><span>Invite Email Sent</span>${on ? `<span class="inq-invbox-at">${escapeHtml(fmtWhen(r.invite_sent_at))}${r.invite_sent_by_name ? ` · ${escapeHtml(r.invite_sent_by_name)}` : ""}</span>` : ""}</label>`;
+}
+async function toggleInquiryInvite(r, box) {
+  if (!box.checked && !confirm(`Clear the invite email timestamp for ${r.name}?`)) { box.checked = true; return false; }
+  const fields = box.checked ? { invite_sent_at: new Date().toISOString(), invite_sent_by_name: currentProfile.full_name || null } : { invite_sent_at: null, invite_sent_by_name: null };
+  box.disabled = true;
+  try {
+    Object.assign(r, await updateInquiry(r.id, fields, currentProfile));
+    toast(box.checked ? "Invite email marked sent" : "Invite email cleared");
+    return true;
+  } catch (err) {
+    box.checked = !box.checked; box.disabled = false;
+    toast("Could not save: " + (/column|schema cache/i.test(err.message) ? "run the INVITE EMAIL SENT ON INQUIRIES SQL in Supabase first." : err.message));
+    return false;
+  }
+}
+function inviteTag(links, r = null) {
+  const own = r?.invite_sent_at ? [{ invite_sent_at: r.invite_sent_at, invite_sent_by_name: r.invite_sent_by_name }] : [];
+  const sent = (links || []).concat(own).filter((l) => l.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0];
   return sent ? `<span class="pill inq-inv" title="Invite email sent ${fmtWhen(sent.invite_sent_at)}${sent.invite_sent_by_name ? ` by ${escapeHtml(sent.invite_sent_by_name)}` : ""} (from the Meister's Guests tab)">${I.mail}Invite email sent · ${fmtShortWhen(sent.invite_sent_at)}</span>` : "";
 }
 function mergedLine(links) {
@@ -2313,7 +2334,7 @@ async function renderInquiries(seq, src = "direct") {
   const linkMap = new Map();
   (await inquiryGuestLinks().catch(() => [])).forEach((l) => { if (!linkMap.has(l.inquiry_id)) linkMap.set(l.inquiry_id, []); linkMap.get(l.inquiry_id).push(l); });
   const linksOf = (r) => linkMap.get(r.id);
-  const invSent = (r) => (linksOf(r) || []).some((l) => l.invite_sent_at);
+  const invSent = (r) => !!r.invite_sent_at || (linksOf(r) || []).some((l) => l.invite_sent_at);
   if (seq !== renderSeq) return;
   const lastSeen = seen.seen_at || new Date(Date.now() - 14 * 86400000).toISOString();
   const isNewForMe = (r) => src === "direct" && r.notify_team && r.created_at > lastSeen && r.created_by !== currentProfile.id;
@@ -2385,8 +2406,9 @@ async function renderInquiries(seq, src = "direct") {
             return `
             <tr class="clickable-row ${r.status === "Moved" ? "inq-moved" : ""} ${r.vip ? "inq-is-vip" : ""} ${isL3(r) ? "inq-l3" : ""}" data-id="${r.id}">
               <td style="white-space:nowrap">${r.received_on ? fmtDate(r.received_on) : ""}${isNewForMe(r) ? `<div><span class="pill inq-new">New</span></div>` : ""}</td>
-              <td><div class="cell-name">${escapeHtml(r.name)}${gihText(r.gih_levels) ? ` <span class="pill inq-gih ${isL3(r) ? "l3" : ""}" ${isL3(r) ? `title="Reached GIH Level 3: ready for next steps"` : ""}>${isL3(r) ? I.check : ""}${gihText(r.gih_levels)}</span>` : ""}${inviteTag(linksOf(r))}</div>
+              <td><div class="cell-name">${escapeHtml(r.name)}${gihText(r.gih_levels) ? ` <span class="pill inq-gih ${isL3(r) ? "l3" : ""}" ${isL3(r) ? `title="Reached GIH Level 3: ready for next steps"` : ""}>${isL3(r) ? I.check : ""}${gihText(r.gih_levels)}</span>` : ""}${ownInvite(r, linksOf(r)) ? "" : inviteTag(linksOf(r), r)}</div>
                 <div class="cell-sub muted">${escapeHtml([r.email, fmtPhone(r.phone)].filter(Boolean).join(" · "))}</div>
+                ${ownInvite(r, linksOf(r)) ? `<div>${inviteBox(r, "sm")}</div>` : ""}
                 ${r.gih3_added_at ? `<div class="inq-auto" title="This guest showed up in the website Level 3 export, so GIH Level 3 was added automatically">${I.check}GIH 3 added by Level 3 import · ${fmtDate(r.gih3_added_at)}</div>` : ""}
                 ${dup ? `<div class="inq-dup" title="Another inquiry has the same ${[...dup].join(", ")}">${I.warn}Possible duplicate (same ${[...dup].join(", ")})</div>` : ""}${mergedLine(linksOf(r)) || meisterGuestLine(mgOf(r), true)}</td>
               <td><span class="pill pill-method m-${(r.method || "Other").toLowerCase()}">${escapeHtml(r.method || "Other")}</span>${r.method === "Referral" && r.referred_by ? `<div class="cell-sub muted">from ${escapeHtml(r.referred_by)}</div>` : ""}</td>
@@ -2410,7 +2432,15 @@ async function renderInquiries(seq, src = "direct") {
       else { st.sort = k; st.dir = k === "received_on" ? "desc" : "asc"; }
       draw();
     }));
-    main.querySelectorAll(".clickable-row").forEach((tr) => tr.addEventListener("click", () => navigate(`${S.base}/${tr.dataset.id}`)));
+    main.querySelectorAll(".clickable-row").forEach((tr) => tr.addEventListener("click", (e) => { if (e.target.closest("[data-invite]")) return; navigate(`${S.base}/${tr.dataset.id}`); }));
+    main.querySelectorAll("[data-invite]").forEach((lbl) => {
+      lbl.addEventListener("click", (e) => e.stopPropagation());
+      const box = lbl.querySelector("input");
+      box.addEventListener("change", async () => {
+        const r = all.find((x) => x.id === lbl.dataset.invite);
+        if (r && (await toggleInquiryInvite(r, box))) draw();
+      });
+    });
     main.querySelector("#inq-export").addEventListener("click", () => exportInquiries(all, notes, S.title, linkMap));
     main.querySelector("#l3-undo")?.addEventListener("click", async (e) => {
       e.target.disabled = true;
@@ -2432,7 +2462,8 @@ function exportInquiries(rows, notes = [], title = "Inquiries", linkMap = new Ma
     ZIP: r.zip || "", City: r.city || "", State: r.state || "", "Closest Dealer": r.closest_dealer || "", "Miles (approx)": r.closest_dealer_miles ?? "",
     Notes: (byInq.get(r.id) || (r.notes ? [r.notes] : [])).join("\n"), Status: r.status === "Moved" ? "Moved to profiles" : "Open", "Moved On": r.moved_at ? fmtDate(r.moved_at) : "", "Added By": r.created_by_name || "",
     "Merged With Meister Guest": (linkMap.get(r.id) || []).some((l) => l.how === "merged") ? "Yes" : "",
-    "Invite Email Sent": (() => { const l = (linkMap.get(r.id) || []).filter((x) => x.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0]; return l ? fmtWhen(l.invite_sent_at) : ""; })(),
+    "Invite Email Sent": (() => { const l = (linkMap.get(r.id) || []).concat(r.invite_sent_at ? [r] : []).filter((x) => x.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0]; return l ? fmtWhen(l.invite_sent_at) : ""; })(),
+    "Invite Sent By": (() => { const l = (linkMap.get(r.id) || []).concat(r.invite_sent_at ? [r] : []).filter((x) => x.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0]; return l?.invite_sent_by_name || ""; })(),
   }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Inquiries");
@@ -2626,10 +2657,17 @@ async function renderInquiryForm(route, seq) {
     if (!box || !rec) return;
     const links = await inquiryGuestLinks(rec.id).catch(() => []);
     if (!document.body.contains(box)) return;
+    if (ownInvite(rec, links)) {
+      box.innerHTML = `<div class="inq-own-inv">${inviteBox(rec)}<span class="muted">Not on a Meister's guest list. If they're merged with a Meister guest later, this carries over.</span></div>`;
+      const ib = box.querySelector("[data-invite] input");
+      ib.addEventListener("change", async () => { if (await toggleInquiryInvite(rec, ib)) paintGuestLinks(); });
+      return;
+    }
     const why = { email: "same email", name_zip: "same name and ZIP" };
     box.innerHTML = links.length ? `<div class="inq-glinks">${links.sort((a, b) => (a.how === "merged" ? 0 : 1) - (b.how === "merged" ? 0 : 1)).map((l) => {
       const crm = !!l.meister_id;
-      const inv = l.invite_sent_at ? `<span class="pill inq-inv">${I.mail}Invite email sent · ${fmtWhen(l.invite_sent_at)}${l.invite_sent_by_name ? ` by ${escapeHtml(l.invite_sent_by_name)}` : ""}</span>` : `<span class="pill inq-inv-no">${I.mail}Invite email not sent yet</span>`;
+      const src2 = l.invite_sent_at ? l : rec.invite_sent_at ? rec : null;
+      const inv = src2 ? `<span class="pill inq-inv">${I.mail}Invite email sent · ${fmtWhen(src2.invite_sent_at)}${src2.invite_sent_by_name ? ` by ${escapeHtml(src2.invite_sent_by_name)}` : ""}</span>` : `<span class="pill inq-inv-no">${I.mail}Invite email not sent yet</span>`;
       const who = crm ? `<b>${escapeHtml(l.guest_name)}</b> on ${escapeHtml(l.meister_name || "a Meister")}'s Guests tab${l.dealership ? ` · ${escapeHtml(l.dealership)}` : ""}${l.guest_status ? ` · <b>${escapeHtml(l.guest_status)}</b>` : ""}` : `a guest a Meister nominated`;
       return `<div class="inq-glink ${l.how === "merged" ? "merged" : ""}">${l.how === "merged" ? I.merge : I.users}<div class="inq-glink-body"><div>${l.how === "merged" ? "Merged with " : "Also "}${who}${l.how !== "merged" ? ` <span class="muted">(${why[l.how] || "match"})</span>` : ""}</div><div class="inq-glink-tags">${inv}</div></div>
         ${crm ? `<div class="inq-glink-act"><a class="btn btn-sm" href="../crm/#/meister/${l.meister_id}/guests/${l.guest_id}" target="_blank" rel="noopener">Open in CRM</a>${l.how === "merged" ? `<button type="button" class="btn btn-sm" data-unmerge-guest="${l.guest_id}">Unmerge</button>` : `<button type="button" class="btn btn-sm btn-primary inq-merge-btn" data-merge-guest="${l.guest_id}" data-merge-name="${escapeHtml(l.guest_name)}">${I.merge}Merge</button>`}</div>` : ""}</div>`;
@@ -2668,7 +2706,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301204");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011203");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3069,7 +3107,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202611301204");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011203");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3163,7 +3201,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202611301204");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011203");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

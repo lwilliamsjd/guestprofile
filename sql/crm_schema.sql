@@ -1347,3 +1347,46 @@ begin
 end $$;
 
 delete from notifications where kind in ('activity', 'comment', 'assigned') or actor_id = user_id;
+
+-- ============================================================
+-- INVITE EMAIL SENT ON INQUIRIES
+-- Same checkbox as the Meister guest cards, for Level 3 entries that aren't on a
+-- Meister's guest list. If the entry is later merged with a Meister guest, the
+-- invite date carries over to the guest (and is logged on that Meister's Activity).
+-- Run after the GUEST ↔ INQUIRY MERGE block. Safe to run more than once.
+-- ============================================================
+alter table inquiries add column if not exists invite_sent_at timestamptz;
+alter table inquiries add column if not exists invite_sent_by_name text;
+
+create or replace function public.merge_guest_inquiry(p_guest uuid, p_inquiry uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare g guests; i inquiries; v_name text;
+begin
+  if not public.has_crm_access() then raise exception 'Only Concierge CRM users can merge guests'; end if;
+  select * into g from guests where id = p_guest;
+  if not found then raise exception 'Guest not found'; end if;
+  if p_inquiry is null then
+    update guests set inquiry_id = null, merged_at = null, merged_by_name = null where id = p_guest;
+    return jsonb_build_object('unmerged', true);
+  end if;
+  select * into i from inquiries where id = p_inquiry;
+  if not found then raise exception 'Inquiry not found'; end if;
+  select full_name into v_name from profiles where id = auth.uid();
+  update guests set inquiry_id = i.id, merged_at = now(), merged_by_name = v_name,
+         email = coalesce(nullif(email, ''), nullif(lower(trim(i.email)), '')),
+         zip = coalesce(nullif(zip, ''), public.zip5(i.zip)),
+         gih_level3 = gih_level3 or (3 = any(coalesce(i.gih_levels, '{}'))),
+         invite_sent_at = coalesce(invite_sent_at, i.invite_sent_at),
+         invite_sent_by_name = case when invite_sent_at is null and i.invite_sent_at is not null then i.invite_sent_by_name else invite_sent_by_name end
+   where id = p_guest;
+  update inquiries set email = coalesce(nullif(email, ''), nullif(g.email, '')),
+                       zip = coalesce(nullif(zip, ''), nullif(g.zip, ''))
+   where id = i.id and ((coalesce(email, '') = '' and coalesce(g.email, '') <> '') or (coalesce(zip, '') = '' and coalesce(g.zip, '') <> ''));
+  return jsonb_build_object('merged', true,
+    'guest_email', coalesce(g.email, '') = '' and coalesce(i.email, '') <> '',
+    'guest_zip', coalesce(g.zip, '') = '' and public.zip5(i.zip) is not null,
+    'gih3', not g.gih_level3 and 3 = any(coalesce(i.gih_levels, '{}')),
+    'inquiry_email', coalesce(i.email, '') = '' and coalesce(g.email, '') <> '',
+    'inquiry_zip', coalesce(i.zip, '') = '' and coalesce(g.zip, '') <> '');
+end $$;
+notify pgrst, 'reload schema';
