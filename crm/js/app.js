@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612011715";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612011715";
-import { exportToExcel } from "./export.js?v=202612011715";
-import { wireImport } from "./import-export.js?v=202612011715";
+} from "./api.js?v=202612011720";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612011720";
+import { exportToExcel } from "./export.js?v=202612011720";
+import { wireImport } from "./import-export.js?v=202612011720";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1626,7 +1626,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612011715");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612011720");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1646,7 +1646,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612011715");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612011720");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -3636,10 +3636,11 @@ function guestJourneyHtml(g, hist) {
   return `<ol class="g-journey ${off ? "off" : ""}">${steps.join("")}</ol>`;
 }
 
+const profileDone = (app) => !!(app && !app.deleted_at && app.status === "Complete");
 function guestProfileHtml(g, app) {
   const bits = [];
   if (g.applicant_id) bits.push(app && !app.deleted_at
-    ? `<a class="btn btn-sm" href="../profiles/#/p/${g.applicant_id}/outputs" target="_blank" rel="noopener">${I.link}Profile PDF</a><span class="muted">${escapeHtml(app.name)}${app.city || app.state ? ` · ${escapeHtml([app.city, app.state].filter(Boolean).join(", "))}` : ""}</span>`
+    ? `<a class="btn btn-sm" href="../profiles/#/p/${g.applicant_id}/outputs" target="_blank" rel="noopener">${I.link}Profile PDF</a>${app.status === "Complete" ? `<span class="g-prof-done">${I.check}Complete</span>` : `<span class="g-prof-draft">Draft</span>`}<span class="muted">${escapeHtml(app.name)}${app.city || app.state ? ` · ${escapeHtml([app.city, app.state].filter(Boolean).join(", "))}` : ""}</span>`
     : `<span class="muted">Linked profile was removed</span>`);
   if (g.pdf_path) bits.push(`<button type="button" class="btn btn-sm g-pdf-dl" data-id="${g.id}">${I.download}${escapeHtml(g.pdf_name || "Uploaded PDF")}</button>`);
   return bits.length ? bits.join("") : `<span class="muted">No profile yet</span>`;
@@ -3665,7 +3666,7 @@ function renderGuestsTab(guests, hist = [], apps = [], allNames = []) {
         ${list.length ? list.map((g) => uiState.editingGuestId === g.id ? guestFormHtml(g, appById.get(g.applicant_id)) : `
           <article data-gid="${g.id}" class="g-card gst-${slug(guestStatus(g))} ${g.vip ? "is-vip" : ""} ${g.gih_level3 ? "is-gih3" : ""}">
             <header class="g-head">
-              <div class="g-title"><b>${escapeHtml(g.guest_name)}</b>${g.vip ? `<span class="guest-vip">${I.star}VIP</span>` : ""}${g.gih_level3 ? `<span class="guest-gih3" title="${g.gih3_added_at ? `Added automatically ${fmtDate(g.gih3_added_at)}: this guest showed up in the website Level 3 export` : "GIH Level 3"}">${I.check}GIH 3${g.gih3_added_at ? " · from Level 3 import" : ""}</span>` : ""}<span class="guest-pill gs-${slug(guestStatus(g))}">${escapeHtml(guestStatus(g))}</span></div>
+              <div class="g-title"><b>${escapeHtml(g.guest_name)}</b>${g.vip ? `<span class="guest-vip">${I.star}VIP</span>` : ""}${g.gih_level3 ? `<span class="guest-gih3" title="${g.gih3_added_at ? `Added automatically ${fmtDate(g.gih3_added_at)}: this guest showed up in the website Level 3 export` : "GIH Level 3"}">${I.check}GIH 3${g.gih3_added_at ? " · from Level 3 import" : ""}</span>` : ""}<span class="guest-pill gs-${slug(guestStatus(g))}">${escapeHtml(guestStatus(g))}</span>${profileDone(appById.get(g.applicant_id)) ? `<span class="g-prof-done" title="Their linked applicant profile is marked Complete">${I.check}Profile complete</span>` : ""}</div>
               <div class="td-actions">
                 <button class="icon-btn edit-guest-btn" data-id="${g.id}" title="Edit">${I.edit}</button>
                 ${isAdmin() ? `<button class="icon-btn danger delete-guest-btn" data-id="${g.id}" title="Delete">${I.trash}</button>` : ""}

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612011715";
+import { supabase } from "./supabase-client.js?v=202612011720";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
@@ -601,7 +601,7 @@ export async function searchApplicants(q) {
 }
 export async function getApplicantsByIds(ids) {
   if (!ids.length) return [];
-  const { data, error } = await supabase.from("applicants").select("id, name, city, state, vip, deleted_at").in("id", ids);
+  const { data, error } = await supabase.from("applicants").select("id, name, city, state, vip, status, deleted_at").in("id", ids);
   return error ? [] : data || [];
 }
 
