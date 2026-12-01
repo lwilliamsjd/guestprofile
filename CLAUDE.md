@@ -1,0 +1,101 @@
+# GR Concierge: guide for Claude (read this first)
+
+This repo is the live **GR Concierge** site at **https://www.gr-concierge.com**, used by the concierge team for the GR GT program. Two people direct changes to it, each with their own Claude: **Logan** (built it, Lead Concierge) and **Rob** (his boss). Client users log in to part of it, so anything that ships is seen by the client.
+
+This repo is public, so never write private details (names of client contacts, guests, emails, keys) into it. Everything below is how the site works today and the rules that were agreed while building it. Follow them unless Logan or Rob says otherwise in the conversation.
+
+## Working together (two people, one live site)
+* Always `git pull origin main` before starting and again right before pushing. The other person may have pushed since.
+* Keep each change small and push it when it's done; don't sit on a long running branch. Pushing to `main` publishes to the live site within a minute or two.
+* If a pull brings in changes to the same lines you edited, stop and show the person both versions instead of picking one.
+* Never rewrite history (`git push --force`, rebase of pushed commits).
+* After a push, tell the person exactly what changed, any SQL they need to run, and to hard refresh (Ctrl+Shift+R).
+
+## The two tools
+One site, one Supabase database, one login. The switch at the top left of each tool jumps to the other.
+
+| Address | Tool | Who sees it |
+|---|---|---|
+| `/crm/` | **Concierge CRM**: Meisters (dealer contacts), conversations log, follow ups, nominated guests per Meister, analytics, guest map report | Admin and Full access only |
+| `/profiles/` | **Applicant Profiles**: applicant interview form and Buyer Profile PDF, **Inquiries**, **Level 3 Data**, analytics, inquiry map report, notifications, Account / Team and access | Everyone, including clients |
+
+Access levels (Profiles → Account → Team and access, admins only): **Admin** (everything, deletes, manages users, resets passwords), **Full access** (CRM and Profiles), **Profiles only** (clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Profiles calls returns Meister details only when `has_crm_access()` is true.
+
+## Stack and deploying
+* Plain HTML, CSS and JavaScript ES modules. No framework, no build step, no npm. Hash routing (`#/meister/<id>`, `#/inquiries/<id>`, ...).
+* Hosted on **GitHub Pages** from `main` (custom domain in `CNAME`).
+* Data, logins, file storage and live updates: **Supabase** project `bauelctcokdanunxahpn`. Both apps' `js/config.js` hold the same URL and publishable key (safe to publish; access is enforced by login + Row Level Security).
+* **Before every push, run `./bump-version.sh`.** It stamps `?v=` on every css/js reference so browsers load the new files instead of cached ones. Forgetting it means people keep running old code.
+* Commit, then `git push origin main`.
+
+## Repo map
+```
+CLAUDE.md                    this guide
+index.html                   root: opens whichever tool was used last on that computer
+bump-version.sh              run before every push
+crm/index.html, css/, js/
+  js/app.js                  every CRM screen (dashboard, Meister page and its tabs, guests, activity log,
+                             follow ups, analytics, notifications, account, import)
+  js/api.js                  every CRM database call
+  js/guestmap.js             CRM guest map / 2 page PDF report (guestmap-legacy.js = the old heat map, kept)
+  js/export.js, import-export.js   Excel export / old CRM import
+profiles/index.html, css/, js/
+  js/app.js                  every Profiles screen (applicants list, interview form, inquiries, Level 3 Data
+                             and its Excel import, analytics, notifications, account, team and access)
+  js/api.js                  every Profiles database call (fetchAll pages past Supabase's 1000 row cap)
+  js/outputs.js              text summary + Buyer Profile PDF  (DO NOT CHANGE, see rules)
+  js/inquirymap.js           Inquiries / Level 3 map report (2 page PDF)
+  js/geo.js                  ZIP → location helpers
+sql/schema.sql               Profiles tables (applicants, inquiries, ...)
+sql/crm_schema.sql           CRM tables and every later feature block
+sql/crm_import.sql           one time import of the old CRM (already done)
+supabase/functions/admin-users/index.ts   Edge Function: create logins, reset passwords (admins only)
+dev/test-server.sh, dev/fake-supabase.js  local test copy with a fake database (see Testing)
+.github/workflows/keepalive.yml           daily ping so the Supabase project doesn't pause
+```
+
+## Database
+Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `meisters`, `interactions` (conversation log; `guest_id`/`kind='guest_invite'` when it was with a guest), `interaction_comments`, `follow_ups`, `status_history`, `guests` (nominated guests per Meister), `guest_status_history`, `applicants` (interview profiles), `applicant_changes`, `inquiries` (both Inquiries, `source='direct'`, and Level 3 Data, `source='website'`), `inquiry_notes`, `inquiry_files`, `inquiry_imports`, `inquiry_seen`, `notifications`, `question_categories`. Storage buckets: `inquiry-files`, `guest-files`.
+
+**How SQL gets applied:** Claude does not have database access. Write the SQL, then give the person the full SQL to paste into the Supabase SQL Editor (https://supabase.com/dashboard/project/bauelctcokdanunxahpn/sql/new) and click Run. Rules for SQL:
+* Add new work as a new block at the **end** of `sql/crm_schema.sql` with a header comment saying what it does, and also hand it to the person. Never edit old blocks in place; to change a function, `create or replace` it again in the new block.
+* Every block must be safe to run twice (`if not exists`, `create or replace`, `drop trigger if exists` before `create trigger`, `drop function if exists` when a return type changes).
+* End blocks with `notify pgrst, 'reload schema';`.
+* Front end code must degrade gracefully until the SQL is run (catch the error, show "run the ... SQL in Supabase first").
+* Test SQL against a local Postgres when you can.
+
+**Security:**
+* RLS is on for every table. CRM tables also carry a restrictive policy `crm_access_only` using `public.has_crm_access()`, so Profiles only users get nothing from them even if the front end asks.
+* Cross tool lookups are `security definer` functions that check `auth.uid()` / `has_crm_access()` and null out Meister details for clients (`meister_guest_matches`, `inquiry_guest_links`, ...). Revoke execute from `anon` on new functions.
+* The Supabase **service role key** lives only in the Edge Function's environment and in the `grc-backups` repo secret. Never put it in this repo, the front end, or a chat.
+
+**Edge Function `admin-users`:** source in `supabase/functions/admin-users/index.ts`. Deploying is manual: Supabase → Edge Functions → admin-users → Code → paste the file → Deploy.
+
+**Backups:** the private repo `lwilliamsjd/grc-backups` runs nightly: database dump plus uploaded files (storage buckets).
+
+## Product rules agreed so far (keep these)
+* **Do not change the Applicant Profile interview form's PDF output or `profiles/js/outputs.js`** (the Buyer Profile PDF and text summary). Logan was explicit: no changes to the PDF profile tool or the PDF itself.
+* Spec considerations in an applicant profile are only considerations. Never auto copy them into a guest's Build in the CRM.
+* **Same email = same person.** A Meister guest, an Inquiries entry and a Level 3 Data entry with the same email (any capitals or spaces) are merged automatically and share: invite email sent, GIH Level 3, a blank ZIP or phone, and moved to profiles status. Database triggers do this (`link_same_email`). Same email merges have no Unmerge.
+* A **sure match** for any automatic change is the same email, or the same first name + last name + ZIP. A name only match is just flagged for a person to review (Merge button).
+* **Level 3 Data import** (Excel from the website): new people are added with GIH 3; anyone already on Inquiries or a Meister's guest list gets the GIH 3 badge; name only matches are reviewed by hand. Only the most recent import can be undone, and undo takes back exactly what that import did.
+* **Invite Email Sent** checkbox (timestamp + who) on Meister guest cards and on Level 3 entries that aren't on a Meister's guest list. On a guest it also logs an outbound Email on that Meister's Activity (marked "To guest") and counts in CRM Analytics as a conversation with a guest, not with the Meister (it doesn't affect Meisters contacted, going quiet, or Last Contact). Unchecking removes the log entry.
+* When an applicant profile is **linked to a Meister guest**, that person's Inquiries / Level 3 entries leave the open list and show under **Moved to profiles** (`moved_via = 'guest'` / `'email'`). They come back on their own if the link is removed.
+* **Notifications** (bell, shared by both tools, per user): only when a teammate @mentions you in a comment, and when a new inquiry is saved with **Notify team**. Never for your own actions; not for logged calls/texts/emails.
+* Geography: say **Area**, never "Region" (US Census areas: South, Northeast, West, Midwest). The inquiry map report has no Closest Dealer tables. Map colors: Inquiries red, Level 3 Data green, VIP gold.
+* Guest statuses: Submitted, Nominated, Waitlist, Denied, Allocated, Delivered.
+* Interface wording: short, plain, few hyphens; match the existing dark GR look (CSS variables at the top of each `styles.css`). The client sees these pages, so keep it clean and professional.
+
+## Testing before pushing
+* `./dev/test-server.sh` serves a copy of both apps on http://localhost:8770 with `dev/fake-supabase.js` standing in for the database (data lives in the browser's localStorage under `fakedb`). Use `?u=u1` (admin), `?u=u2` (full access), `?u=u3` (client, Profiles only). Seed data with `localStorage.setItem("fakedb", JSON.stringify({...}))`. Playwright with Chromium works well against it for click throughs and screenshots.
+* The fake database doesn't run SQL triggers or most RPCs. When a feature depends on a new RPC, add a small emulation for it in `dev/fake-supabase.js` and test the real SQL in Postgres.
+* Never test against the live site's data with made up records.
+* Show the person a screenshot of anything visual before or right after pushing.
+
+## Merging Rob's tracking tool into this site (planned)
+Rob has a separate HTML tool with a more detailed breakdown of the program, built from this CRM's design, so it shares the same look and layout. The plan is to bring it into this site. Suggested approach:
+1. Read Rob's HTML first and list its screens, data and calculations. Ask Rob what is the source of truth for each piece of data and who should see it (Admin / Full access / clients).
+2. Map its data onto the existing tables first (Meisters, guests, applicants, inquiries) instead of duplicating them. Only add new tables for data that truly doesn't exist yet, with RLS (and `crm_access_only` if clients must not see it).
+3. If it stores data in the browser (localStorage) or in the HTML itself, plan a one time import into Supabase, like `crm_import.sql` did for the old CRM.
+4. Add its screens as new routes/tabs in the CRM (`crm/js/app.js` router, nav and `crm/css/styles.css`), reusing existing components and styles rather than pasting a second stylesheet.
+5. Do it in small steps, each tested and pushed, and agree the plan with Rob (and Logan) before building, since both use the live site daily.
