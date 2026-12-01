@@ -55,7 +55,7 @@ dev/test-server.sh, dev/fake-supabase.js  local test copy with a fake database (
 ```
 
 ## Database
-Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `meisters`, `interactions` (conversation log; `guest_id`/`kind='guest_invite'` when it was with a guest), `interaction_comments`, `follow_ups`, `status_history`, `guests` (nominated guests per Meister), `guest_status_history`, `applicants` (interview profiles), `applicant_changes`, `inquiries` (both Inquiries, `source='direct'`, and Level 3 Data, `source='website'`), `inquiry_notes`, `inquiry_files`, `inquiry_imports`, `inquiry_seen`, `notifications`, `question_categories`. Storage buckets: `inquiry-files`, `guest-files`.
+Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `meisters`, `interactions` (conversation log; `guest_id`/`kind='guest_invite'` when it was with a guest), `interaction_comments`, `follow_ups`, `status_history`, `guests` (nominated guests per Meister), `guest_status_history`, `applicants` (interview profiles), `applicant_changes`, `inquiries` (both Inquiries, `source='direct'`, and Level 3 Data, `source='website'`), `inquiry_notes`, `inquiry_files`, `inquiry_imports`, `inquiry_seen`, `notifications`, `question_categories`, `applicant_photos` (one saved photo per profile for the Buyer Profile PDF). Storage buckets: `inquiry-files`, `guest-files`, `applicant-photos`.
 
 **How SQL gets applied:** Claude does not have database access. Write the SQL, then give the person the full SQL to paste into the Supabase SQL Editor (https://supabase.com/dashboard/project/bauelctcokdanunxahpn/sql/new) and click Run. Rules for SQL:
 * Add new work as a new block at the **end** of `sql/crm_schema.sql` with a header comment saying what it does, and also hand it to the person. Never edit old blocks in place; to change a function, `create or replace` it again in the new block.
@@ -74,7 +74,7 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 **Backups:** the private repo `lwilliamsjd/grc-backups` runs nightly: database dump plus uploaded files (storage buckets).
 
 ## Product rules agreed so far (keep these)
-* **Do not change the Applicant Profile interview form's PDF output or `profiles/js/outputs.js`** (the Buyer Profile PDF and text summary). Logan was explicit: no changes to the PDF profile tool or the PDF itself.
+* **Do not change the Applicant Profile interview form's PDF output or `profiles/js/outputs.js`** (the Buyer Profile PDF and text summary). Logan was explicit: no changes to the PDF profile tool or the PDF itself unless he asks. (He has since asked for two things: an ASAP option for Target Delivery Quarter, and the Outputs page photo being saved per profile; both done without touching `outputs.js`.)
 * Spec considerations in an applicant profile are only considerations. Never auto copy them into a guest's Build in the CRM.
 * **Same email = same person.** A Meister guest, an Inquiries entry and a Level 3 Data entry with the same email (any capitals or spaces) are merged automatically and share: invite email sent, GIH Level 3, a blank ZIP or phone, and moved to profiles status. Database triggers do this (`link_same_email`). Same email merges have no Unmerge.
 * A **sure match** for any automatic change is the same email, or the same first name + last name + ZIP. A name only match is just flagged for a person to review (Merge button).

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612011703";
+import { supabase } from "./supabase-client.js?v=202612011715";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -133,8 +133,44 @@ export async function restoreApplicant(id) {
   if (error) throw error;
 }
 export async function deleteApplicantForever(id) {
+  const photo = await getApplicantPhotoRow(id).catch(() => null);
   const { error } = await supabase.from("applicants").delete().eq("id", id);
   if (error) throw error;
+  if (photo?.path) await supabase.storage.from(PHOTO_BUCKET).remove([photo.path]).catch(() => {});
+}
+
+// ---------- applicant photo (Outputs page / Buyer Profile PDF) ----------
+const PHOTO_BUCKET = "applicant-photos";
+async function getApplicantPhotoRow(applicantId) {
+  const { data, error } = await supabase.from("applicant_photos").select("*").eq("applicant_id", applicantId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+// Returns { url (data URL, so it prints), uploaded_by_name, uploaded_at } or null. Null until the SQL is run.
+export async function getApplicantPhoto(applicantId) {
+  let row;
+  try { row = await getApplicantPhotoRow(applicantId); } catch { return null; }
+  if (!row) return null;
+  const { data, error } = await supabase.storage.from(PHOTO_BUCKET).download(row.path);
+  if (error || !data) return null;
+  const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(data); });
+  return url ? { url, uploaded_by_name: row.uploaded_by_name, uploaded_at: row.uploaded_at } : null;
+}
+export async function saveApplicantPhoto(applicantId, blob, profile) {
+  const old = await getApplicantPhotoRow(applicantId);
+  const path = `${applicantId}/${Date.now()}.jpg`;
+  const { error: upErr } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (upErr) throw upErr;
+  const { error } = await supabase.from("applicant_photos").upsert({ applicant_id: applicantId, path, uploaded_by: profile.id, uploaded_by_name: profile.full_name, uploaded_at: new Date().toISOString() });
+  if (error) { await supabase.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {}); throw error; }
+  if (old?.path && old.path !== path) await supabase.storage.from(PHOTO_BUCKET).remove([old.path]).catch(() => {});
+}
+export async function removeApplicantPhoto(applicantId) {
+  const old = await getApplicantPhotoRow(applicantId);
+  if (!old) return;
+  const { error } = await supabase.from("applicant_photos").delete().eq("applicant_id", applicantId);
+  if (error) throw error;
+  await supabase.storage.from(PHOTO_BUCKET).remove([old.path]).catch(() => {});
 }
 
 // ---------- notifications (shared with the CRM: one bell, per person) ----------

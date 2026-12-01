@@ -1,20 +1,20 @@
 import {
   signIn, signOut, getSession, onAuthChange, getCurrentProfile, setDisplayName, setJobTitle, changePassword,
-  listApplicants, getApplicant, createApplicant, updateApplicant, trashApplicant,
+  listApplicants, getApplicant, getApplicantPhoto, saveApplicantPhoto, removeApplicantPhoto, createApplicant, updateApplicant, trashApplicant,
   listTrash, restoreApplicant, deleteApplicantForever, subscribeApplicants,
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612011703";
+} from "./api.js?v=202612011715";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612011703";
-import { SUPABASE_URL } from "./config.js?v=202612011703";
+} from "./outputs.js?v=202612011715";
+import { SUPABASE_URL } from "./config.js?v=202612011715";
 
 const app = document.getElementById("app");
 
@@ -1488,14 +1488,33 @@ async function renderEditor(route, seq) {
 // ============================================================
 // OUTPUTS (text summary + Buyer Profile PDF)
 // ============================================================
+// Saved profile photo: shrunk to a sharp but small JPEG before upload
+const photoMeta = (p) => (p && p.uploaded_at ? `Photo added ${fmtDate(p.uploaded_at)}${p.uploaded_by_name ? ` by ${escapeHtml(p.uploaded_by_name)}` : ""}.` : "");
+function shrinkPhoto(file, max = 1200) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), src = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(src);
+      const url = c.toDataURL("image/jpeg", 0.88);
+      c.toBlob((blob) => (blob ? resolve({ blob, url }) : reject(new Error("encode"))), "image/jpeg", 0.88);
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); reject(new Error("decode")); };
+    img.src = src;
+  });
+}
+
 async function renderOutputs(route, seq) {
   const main = shell("list", `<div class="loading">Building outputs…</div>`);
   main.classList.add("wide");
   let a, team;
-  try { [a, team] = await Promise.all([getApplicant(route.id), listTeam()]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
+  let outputsPhoto = null; // { url, uploaded_by_name, uploaded_at }: saved with the profile
+  try { [a, team, outputsPhoto] = await Promise.all([getApplicant(route.id), listTeam(), getApplicantPhoto(route.id)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
   if (seq !== renderSeq) return;
   let mode = store.get("gtap-textmode") || "full";
-  let outputsPhoto = null; // { url }: held only while this page is open, never saved or uploaded
   const preparer = () => {
     const name = a.interviewed_by || currentProfile?.full_name || "";
     const t = team.find((m) => m.full_name === name);
@@ -1521,12 +1540,12 @@ async function renderOutputs(route, seq) {
         <div class="out-head">
           <h2>${I.doc}Buyer Profile PDF</h2>
           <div class="page-actions">
-            <label class="btn" id="photo-btn" title="Shown on this PDF only. The photo is never saved.">${I.image}<span id="photo-label">${outputsPhoto ? "Change photo" : "Add photo"}</span><input type="file" accept="image/*" id="photo-in" hidden></label>
+            <label class="btn" id="photo-btn" title="Saved with this profile and shown on the Buyer Profile PDF">${I.image}<span id="photo-label">${outputsPhoto ? "Change photo" : "Add photo"}</span><input type="file" accept="image/*" id="photo-in" hidden></label>
             <button class="btn btn-ghost" id="photo-rm" ${outputsPhoto ? "" : "hidden"}>Remove photo</button>
             <button class="btn btn-primary" id="pdf-print">${I.print}Print / Save PDF</button>
           </div>
         </div>
-        <div class="muted" style="margin:-4px 0 10px">Drop a photo onto the preview to use it. It's only kept until you leave this page and is never stored in the tool. In the print window, choose <b>Save as PDF</b>.</div>
+        <div class="muted" style="margin:-4px 0 10px">Drop a photo onto the preview (or use Add photo). It's saved with this profile. In the print window, choose <b>Save as PDF</b>. <span id="photo-meta">${photoMeta(outputsPhoto)}</span></div>
         <div id="fit-warn"></div>
         <div class="pdf-wrap" id="pdf-wrap"><iframe id="pdf-frame" title="Buyer Profile preview"></iframe><div class="pdf-drop" id="pdf-drop">${I.image}<span>Drop the photo here</span></div></div>
       </div>
@@ -1586,23 +1605,31 @@ async function renderOutputs(route, seq) {
   window.addEventListener("resize", onResize);
   pageCleanup = () => window.removeEventListener("resize", onResize);
 
-  function usePhoto(file) {
+  function setPhoto(p) {
+    outputsPhoto = p;
+    main.querySelector("#photo-label").textContent = p ? "Change photo" : "Add photo";
+    main.querySelector("#photo-rm").hidden = !p;
+    main.querySelector("#photo-meta").innerHTML = photoMeta(p);
+    drawPdf();
+  }
+  async function usePhoto(file) {
     if (!file || !/^image\//.test(file.type)) { if (file) alert("That file isn't an image."); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      outputsPhoto = { url: reader.result };
-      main.querySelector("#photo-label").textContent = "Change photo";
-      main.querySelector("#photo-rm").hidden = false;
-      drawPdf();
-    };
-    reader.readAsDataURL(file);
+    const before = outputsPhoto;
+    let blob, url;
+    try { ({ blob, url } = await shrinkPhoto(file)); } catch { alert("Couldn't read that image. Try a JPG or PNG."); return; }
+    setPhoto({ url, uploaded_by_name: currentProfile.full_name, uploaded_at: new Date().toISOString() });
+    main.querySelector("#photo-meta").textContent = "Saving photo…";
+    try { await saveApplicantPhoto(a.id, blob, currentProfile); main.querySelector("#photo-meta").innerHTML = photoMeta(outputsPhoto); toast("Photo saved"); }
+    catch (err) {
+      setPhoto(before);
+      alert("Couldn't save the photo: " + (/applicant_photos|bucket|schema cache|not found/i.test(err.message || "") ? "run the APPLICANT PHOTOS SQL in Supabase first." : err.message));
+    }
   }
   main.querySelector("#photo-in").addEventListener("change", (e) => { usePhoto(e.target.files[0]); e.target.value = ""; });
-  main.querySelector("#photo-rm").addEventListener("click", () => {
-    outputsPhoto = null;
-    main.querySelector("#photo-label").textContent = "Add photo";
-    main.querySelector("#photo-rm").hidden = true;
-    drawPdf();
+  main.querySelector("#photo-rm").addEventListener("click", async () => {
+    if (!confirm("Remove this profile's photo?")) return;
+    try { await removeApplicantPhoto(a.id); setPhoto(null); toast("Photo removed"); }
+    catch (err) { alert("Couldn't remove the photo: " + err.message); }
   });
   // the iframe swallows drag events, so a cover appears over it while a file is dragged in
   const drop = main.querySelector("#pdf-drop");
@@ -2729,7 +2756,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011703");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011715");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3130,7 +3157,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011703");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011715");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3224,7 +3251,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011703");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011715");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

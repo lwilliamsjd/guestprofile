@@ -1737,3 +1737,34 @@ begin
 end $$;
 select public.auto_move_inquiries() as moved_now;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- APPLICANT PHOTOS
+-- The photo added on a profile's Outputs page is now saved (private storage),
+-- so it's there every time the Buyer Profile PDF is opened. One photo per profile.
+-- Safe to run more than once.
+-- ============================================================
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('applicant-photos', 'applicant-photos', false, 10485760)
+on conflict (id) do update set public = false, file_size_limit = 10485760;
+
+drop policy if exists "applicant_photos_read" on storage.objects;
+drop policy if exists "applicant_photos_upload" on storage.objects;
+drop policy if exists "applicant_photos_remove" on storage.objects;
+create policy "applicant_photos_read" on storage.objects for select using (bucket_id = 'applicant-photos' and auth.role() = 'authenticated');
+create policy "applicant_photos_upload" on storage.objects for insert with check (bucket_id = 'applicant-photos' and auth.role() = 'authenticated');
+create policy "applicant_photos_remove" on storage.objects for delete using (bucket_id = 'applicant-photos' and auth.role() = 'authenticated');
+
+-- kept apart from the applicants row so adding a photo doesn't count as editing the profile
+create table if not exists applicant_photos (
+  applicant_id uuid primary key references applicants(id) on delete cascade,
+  path text not null,
+  uploaded_by uuid references auth.users(id),
+  uploaded_by_name text,
+  uploaded_at timestamptz not null default now()
+);
+alter table applicant_photos enable row level security;
+drop policy if exists "applicant_photos_all" on applicant_photos;
+create policy "applicant_photos_all" on applicant_photos for all
+  using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+notify pgrst, 'reload schema';
