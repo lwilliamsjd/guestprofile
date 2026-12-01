@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612011203";
+} from "./api.js?v=202612011344";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612011203";
-import { SUPABASE_URL } from "./config.js?v=202612011203";
+} from "./outputs.js?v=202612011344";
+import { SUPABASE_URL } from "./config.js?v=202612011344";
 
 const app = document.getElementById("app");
 
@@ -2280,7 +2280,7 @@ function meisterGuestLine(ms, compact = false, recId = null) {
 // Meister guests tied to an inquiry (merged, or a sure match) and the invite email tag
 const fmtShortWhen = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 // The inquiry's own invite checkbox: for Level 3 entries not on any Meister's guest list
-const ownInvite = (r, links) => isL3(r) && !(links || []).length;
+const ownInvite = (r, links) => isL3(r) && r.status !== "Moved" && !(links || []).length;
 function inviteBox(r, cls = "") {
   const on = !!r.invite_sent_at;
   return `<label class="inq-invbox ${on ? "on" : ""} ${cls}" data-invite="${r.id}" title="${on ? "Click to clear" : "Check once the invite email to schedule a time has gone out"}"><input type="checkbox" ${on ? "checked" : ""} hidden><span class="inq-invbox-box">${I.check}</span><span>Invite Email Sent</span>${on ? `<span class="inq-invbox-at">${escapeHtml(fmtWhen(r.invite_sent_at))}${r.invite_sent_by_name ? ` · ${escapeHtml(r.invite_sent_by_name)}` : ""}</span>` : ""}</label>`;
@@ -2415,7 +2415,7 @@ async function renderInquiries(seq, src = "direct") {
               <td>${escapeHtml(inqLocation(r))}</td>
               <td>${escapeHtml(r.closest_dealer || "")}${r.closest_dealer_miles != null && r.closest_dealer ? `<div class="cell-sub muted">${r.closest_dealer_miles < 1 ? "under 1 mi" : `about ${Math.round(r.closest_dealer_miles)} mi`}</div>` : ""}</td>
               <td class="inq-vip-cell">${r.vip ? `<div class="inq-badges">${vipBadges(r)}</div>${r.handler ? `<div class="cell-sub muted">Handler: ${escapeHtml(r.handler)}</div>` : ""}` : `<span class="muted">—</span>`}</td>
-              <td>${r.status === "Moved" ? `<span class="pill pill-complete" title="Moved to profiles ${r.moved_at ? fmtDate(r.moved_at) : ""}">${I.check}Profile started</span>` : `<span class="pill pill-draft">Open</span>`}</td>
+              <td>${r.status === "Moved" ? (r.moved_via === "guest" ? `<span class="pill pill-complete" title="Their applicant profile is linked to ${escapeHtml(r.moved_by_name || "a Meister")}'s guest${r.moved_at ? ` (${fmtDate(r.moved_at)})` : ""}">${I.check}Profile linked</span><div class="cell-sub muted">via ${escapeHtml(r.moved_by_name || "Meister")}'s guest</div>` : `<span class="pill pill-complete" title="Moved to profiles ${r.moved_at ? fmtDate(r.moved_at) : ""}">${I.check}Profile started</span>`) : `<span class="pill pill-draft">Open</span>`}</td>
             </tr>`; }).join("")}</tbody></table>
           ${fullList.length > list.length ? `<div class="inq-more"><span class="muted">Showing ${list.length.toLocaleString()} of ${fullList.length.toLocaleString()}</span><button class="btn" id="inq-more">Show ${Math.min(PAGE_ROWS, fullList.length - list.length)} more</button><button class="btn" id="inq-all">Show all</button></div>` : fullList.length > PAGE_ROWS ? `<div class="inq-more"><span class="muted">Showing all ${fullList.length.toLocaleString()}</span></div>` : ""}`
           : `<div class="empty-state">${all.length ? (q || st.show ? "No inquiries match these filters." : st.view === "moved" ? "No inquiries have been moved to profiles yet." : "No open inquiries.") : src === "website" ? "Nothing imported yet. Use <b>Import Excel</b> with the daily website export." : "No inquiries yet. Add one with <b>New Inquiry</b> when a guest reaches out on their own."}</div>`}
@@ -2460,7 +2460,7 @@ function exportInquiries(rows, notes = [], title = "Inquiries", linkMap = new Ma
     "Internal Status": r.vip ? r.internal_status || "" : "", "Contact Method": r.vip ? r.contact_method || "" : "", "Customer Response": r.vip ? r.customer_response || "" : "", "Record Owner Notes": r.vip ? r.record_owner_notes || "" : "",
     Email: r.email || "", Phone: fmtPhone(r.phone), "Reached Out By": r.method || "", "Preferred Contact": r.preferred_contact || "", "Referred By": r.referred_by || "",
     ZIP: r.zip || "", City: r.city || "", State: r.state || "", "Closest Dealer": r.closest_dealer || "", "Miles (approx)": r.closest_dealer_miles ?? "",
-    Notes: (byInq.get(r.id) || (r.notes ? [r.notes] : [])).join("\n"), Status: r.status === "Moved" ? "Moved to profiles" : "Open", "Moved On": r.moved_at ? fmtDate(r.moved_at) : "", "Added By": r.created_by_name || "",
+    Notes: (byInq.get(r.id) || (r.notes ? [r.notes] : [])).join("\n"), Status: r.status === "Moved" ? (r.moved_via === "guest" ? `Profile linked via ${r.moved_by_name || "Meister"}'s guest` : "Moved to profiles") : "Open", "Moved On": r.moved_at ? fmtDate(r.moved_at) : "", "Added By": r.created_by_name || "",
     "Merged With Meister Guest": (linkMap.get(r.id) || []).some((l) => l.how === "merged") ? "Yes" : "",
     "Invite Email Sent": (() => { const l = (linkMap.get(r.id) || []).concat(r.invite_sent_at ? [r] : []).filter((x) => x.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0]; return l ? fmtWhen(l.invite_sent_at) : ""; })(),
     "Invite Sent By": (() => { const l = (linkMap.get(r.id) || []).concat(r.invite_sent_at ? [r] : []).filter((x) => x.invite_sent_at).sort((a, b) => String(a.invite_sent_at).localeCompare(String(b.invite_sent_at)))[0]; return l?.invite_sent_by_name || ""; })(),
@@ -2508,7 +2508,8 @@ async function renderInquiryForm(route, seq) {
     </div>
     ${rec?.gih3_added_at ? `<div class="banner inq-auto-banner">${I.check}<span><b>GIH Level 3 added automatically</b> ${fmtDate(rec.gih3_added_at)}: this guest also came in through the website Level 3 export.</span></div>` : ""}
     ${rec?.vip && rec?.do_not_contact ? `<div class="banner inq-dnc-banner">${I.ban}<span><b>Do Not Contact.</b> High profile VIP: keep tracking and build the profile, but don't reach out.</span></div>` : ""}
-    ${moved ? `<div class="banner inq-moved-banner">${I.check}<span><b>Profile started</b> ${rec.moved_at ? fmtDate(rec.moved_at) : ""}${rec.moved_by_name ? ` by ${escapeHtml(rec.moved_by_name)}` : ""}. This inquiry stays here for the record.</span><span class="inq-moved-actions">${rec.applicant_id ? `<a class="btn btn-sm" href="#/p/${rec.applicant_id}">Open profile</a>` : ""}<button type="button" class="btn btn-sm" id="inq-unmove" title="Started on the wrong guest? Put this inquiry back on the open list">${I.undo}Undo</button></span></div>` : ""}
+    ${moved && rec.moved_via === "guest" ? `<div class="banner inq-moved-banner">${I.check}<span><b>Profile linked</b> ${rec.moved_at ? fmtDate(rec.moved_at) : ""}: their applicant profile is linked to ${escapeHtml(rec.moved_by_name || "a Meister")}'s guest, so this entry moved off the open list. It stays here for the record. It goes back to open on its own if that profile is unlinked from the guest.</span><span class="inq-moved-actions">${rec.applicant_id ? `<a class="btn btn-sm" href="#/p/${rec.applicant_id}">Open profile</a>` : ""}</span></div>`
+      : moved ? `<div class="banner inq-moved-banner">${I.check}<span><b>Profile started</b> ${rec.moved_at ? fmtDate(rec.moved_at) : ""}${rec.moved_by_name ? ` by ${escapeHtml(rec.moved_by_name)}` : ""}. This inquiry stays here for the record.</span><span class="inq-moved-actions">${rec.applicant_id ? `<a class="btn btn-sm" href="#/p/${rec.applicant_id}">Open profile</a>` : ""}<button type="button" class="btn btn-sm" id="inq-unmove" title="Started on the wrong guest? Put this inquiry back on the open list">${I.undo}Undo</button></span></div>` : ""}
     ${rec ? `<div id="inq-glinks"></div>` : ""}
     <form id="inq-form" class="form-section inq-form" autocomplete="off">
       <div class="sec-kicker inq-kicker inq-kicker-first">Contact</div>
@@ -2706,7 +2707,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011203");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011344");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3107,7 +3108,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011203");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011344");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3201,7 +3202,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011203");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011344");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

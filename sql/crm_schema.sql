@@ -1390,3 +1390,119 @@ begin
     'inquiry_zip', coalesce(i.zip, '') = '' and coalesce(g.zip, '') <> '');
 end $$;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- PROFILE LINKED TO A MEISTER GUEST CLOSES OUT THE INQUIRY
+-- Once a Meister guest has an applicant profile linked, any Inquiry / Level 3 entry
+-- for that person (merged with the guest, or same email, or same name and ZIP)
+-- moves to "Moved to profiles" on its own. It comes back to the open list if the
+-- profile is unlinked or the guest is unmerged or deleted.
+-- Run after the GUEST ↔ INQUIRY MERGE block. Safe to run more than once.
+-- ============================================================
+alter table inquiries add column if not exists moved_via text;  -- 'guest' = moved because a Meister guest's profile was linked
+
+-- Move open entries that belong to a Meister guest with a linked profile
+create or replace function public.auto_move_inquiries(p_inquiries uuid[] default null, p_guests uuid[] default null)
+returns int language plpgsql security definer set search_path = public as $$
+declare v_n int;
+begin
+  with hit as (
+    select distinct on (i.id) i.id, g.applicant_id, m.name as m_name
+    from inquiries i
+    join guests g on g.applicant_id is not null
+      and (g.inquiry_id = i.id
+           or (coalesce(g.email, '') <> '' and lower(i.email) = lower(g.email))
+           or (length(public.norm_person_name(g.guest_name)) > 2 and public.zip5(g.zip) is not null
+               and public.norm_person_name(i.name) = public.norm_person_name(g.guest_name) and public.zip5(i.zip) = public.zip5(g.zip)))
+    join meisters m on m.id = g.meister_id and m.deleted_at is null
+    where i.status <> 'Moved'
+      and (p_inquiries is null or i.id = any(p_inquiries))
+      and (p_guests is null or g.id = any(p_guests))
+    order by i.id, (g.inquiry_id = i.id) desc
+  )
+  update inquiries i set status = 'Moved', applicant_id = hit.applicant_id, moved_at = now(),
+         moved_by_name = hit.m_name, moved_via = 'guest'
+  from hit where i.id = hit.id;
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+
+-- Put back entries that were moved only because of this guest, then re-check them
+create or replace function public.reopen_guest_inquiries(p_applicant uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_ids uuid[];
+begin
+  if p_applicant is null then return; end if;
+  with u as (
+    update inquiries set status = 'Open', applicant_id = null, moved_at = null, moved_by_name = null, moved_via = null
+     where moved_via = 'guest' and applicant_id = p_applicant
+    returning id
+  ) select array_agg(id) into v_ids from u;
+  if v_ids is not null then perform public.auto_move_inquiries(v_ids, null); end if;
+end $$;
+
+create or replace function public.guests_sync_inquiries()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    perform public.reopen_guest_inquiries(old.applicant_id);
+    return old;
+  end if;
+  if tg_op = 'UPDATE' and old.applicant_id is not null
+     and (new.applicant_id is distinct from old.applicant_id or new.inquiry_id is distinct from old.inquiry_id
+          or new.email is distinct from old.email or new.zip is distinct from old.zip or new.guest_name is distinct from old.guest_name) then
+    perform public.reopen_guest_inquiries(old.applicant_id);
+  end if;
+  if new.applicant_id is not null then perform public.auto_move_inquiries(null, array[new.id]); end if;
+  return new;
+end $$;
+drop trigger if exists guests_sync_inquiries on guests;
+create trigger guests_sync_inquiries after insert or delete or update of applicant_id, inquiry_id, email, zip, guest_name on guests
+  for each row execute procedure public.guests_sync_inquiries();
+
+-- New entries (typed in or from a Level 3 import) for someone already done are moved right away
+create or replace function public.inquiries_auto_move_new()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_ids uuid[];
+begin
+  select array_agg(id) into v_ids from new_rows where status <> 'Moved';
+  if v_ids is not null then perform public.auto_move_inquiries(v_ids, null); end if;
+  return null;
+end $$;
+drop trigger if exists inquiries_auto_move_new on inquiries;
+create trigger inquiries_auto_move_new after insert on inquiries
+  referencing new table as new_rows for each statement execute procedure public.inquiries_auto_move_new();
+
+-- Undoing an import also removes its entries that were moved this way
+create or replace function public.undo_inquiry_import(p_batch uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_latest uuid; v_owner uuid; v_paths text[]; v_deleted int; v_kept int; v_ui int; v_ug int;
+begin
+  select id, imported_by into v_latest, v_owner from inquiry_imports where undone_at is null order by imported_at desc limit 1;
+  if v_latest is null then  -- imports from before the log existed
+    select import_batch, created_by into v_latest, v_owner from inquiries where import_batch is not null
+      order by imported_at desc nulls last, created_at desc limit 1;
+  end if;
+  if v_latest is null or v_latest <> p_batch then raise exception 'Only the most recent import can be undone'; end if;
+  if not (public.is_admin() or v_owner = auth.uid()) then raise exception 'Only the person who ran this import, or an admin, can undo it'; end if;
+  select coalesce(array_agg(f.path), '{}') into v_paths from inquiry_files f join inquiries i on i.id = f.inquiry_id
+    where i.import_batch = p_batch and (i.status <> 'Moved' or i.moved_via = 'guest');
+  select count(*) into v_kept from inquiries where import_batch = p_batch and status = 'Moved' and moved_via is distinct from 'guest';
+  delete from inquiries where import_batch = p_batch and (status <> 'Moved' or moved_via = 'guest');
+  get diagnostics v_deleted = row_count;
+  update inquiries set import_batch = null where import_batch = p_batch;
+  update inquiries set gih_levels = array_remove(gih_levels, 3::smallint), gih3_added_at = null, gih3_batch = null where gih3_batch = p_batch;
+  get diagnostics v_ui = row_count;
+  update guests set gih_level3 = false, gih3_added_at = null, gih3_batch = null where gih3_batch = p_batch;
+  get diagnostics v_ug = row_count;
+  update inquiry_imports set undone_at = now() where id = p_batch;
+  return json_build_object('deleted', v_deleted, 'kept', v_kept, 'unmarked', v_ui + v_ug, 'paths', v_paths);
+end $$;
+
+revoke execute on function public.auto_move_inquiries(uuid[], uuid[]) from anon, authenticated;
+revoke execute on function public.reopen_guest_inquiries(uuid) from anon, authenticated;
+
+-- catch up everyone already linked
+select public.auto_move_inquiries() as moved_now;
+notify pgrst, 'reload schema';
