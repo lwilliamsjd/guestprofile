@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612011355";
+} from "./api.js?v=202612011703";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612011355";
-import { SUPABASE_URL } from "./config.js?v=202612011355";
+} from "./outputs.js?v=202612011703";
+import { SUPABASE_URL } from "./config.js?v=202612011703";
 
 const app = document.getElementById("app");
 
@@ -500,7 +500,7 @@ async function renderList(seq) {
       return true;
     });
     const k = listState.sort, dir = listState.dir === "asc" ? 1 : -1;
-    const val = (r) => (k === "garage" ? garageOf(r).length : k === "miles" ? totalMiles(r) : k === "profile_no" ? Number(r.profile_no) || 0 : k === "timing" ? quarterKey(r.target_quarter) ?? 1e9 : (r[k] || "").toString().toLowerCase());
+    const val = (r) => (k === "garage" ? garageOf(r).length : k === "miles" ? totalMiles(r) : k === "profile_no" ? Number(r.profile_no) || 0 : k === "timing" ? (isAsap(r.target_quarter) ? -1 : quarterKey(r.target_quarter) ?? 1e9) : (r[k] || "").toString().toLowerCase());
     out.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     return out;
   }
@@ -908,7 +908,7 @@ async function renderEditor(route, seq) {
             ${field("intended_use", "Why the GR GT", { type: "textarea", rows: 3, span: true, ph: "Why this car, and what they want to do with it" })}
             <div class="form-field span-2"><label>Intended Usage</label>${splitBlock()}</div>
             ${field("usage_note", "Usage Note", { span: true, ph: "One line, e.g. Primarily driven: HPDE and track days, plus long distance GT touring" })}
-            ${field("target_quarter", "Target Delivery Quarter", { type: "select", options: quarterOptions() })}
+            ${field("target_quarter", "Target Delivery Quarter", { type: "select", options: ["ASAP", ...quarterOptions()] })}
             ${field("timing_flex", "Flexibility", { type: "select", options: TIMING_FLEX })}
             ${field("timing_note", "Timing Note", { type: "textarea", rows: 2, span: true, ph: "Wants delivery before the summer track season…", hint: a.timing ? `(earlier answer: ${escapeHtml(a.timing)})` : "" })}
             <div class="form-field span-2"><label>Spec Considerations <span class="hint">(check everything they're considering)</span></label>
@@ -1668,7 +1668,9 @@ function primaryUse(r) {
   const first = (r.gt_usage || []).find((x) => OLD_USE[x]);
   return first ? OLD_USE[first] : null;
 }
-const quartersOut = (r) => { const q = quarterKey(r.target_quarter); if (q == null) return null; const now = new Date(); return q - (now.getFullYear() * 4 + Math.floor(now.getMonth() / 3)); };
+// "ASAP" target delivery: sorts and counts ahead of every quarter
+const isAsap = (v) => String(v || "").trim().toUpperCase() === "ASAP";
+const quartersOut = (r) => { if (isAsap(r.target_quarter)) return 0; const q = quarterKey(r.target_quarter); if (q == null) return null; const now = new Date(); return q - (now.getFullYear() * 4 + Math.floor(now.getMonth() / 3)); };
 function weekStart(d) {
   const x = new Date(d); x.setHours(12, 0, 0, 0);
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); // Monday
@@ -1868,7 +1870,7 @@ async function renderAnalytics(seq) {
     }));
     // timing: target delivery quarter, in date order; older free answers after them
     const timingRaw = by((r) => (r.target_quarter || "").trim() || ((r.timing || "").trim() ? `Earlier: ${r.timing.trim()}` : "Not set"));
-    const tRank = (l) => quarterKey(l) ?? (l === "Not set" ? 1e9 : 1e8);
+    const tRank = (l) => (isAsap(l) ? -1 : quarterKey(l) ?? (l === "Not set" ? 1e9 : 1e8));
     const timing = timingRaw.sort((x, y) => tRank(x.label) - tRank(y.label) || y.rows.length - x.rows.length).slice(0, 10);
 
     // team
@@ -2727,7 +2729,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011355");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011703");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3128,7 +3130,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011355");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612011703");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3222,7 +3224,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011355");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612011703");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
