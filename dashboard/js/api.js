@@ -1,6 +1,6 @@
 // Every Guest Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Applicants CRM.
-import { supabase } from "./supabase-client.js?v=202612021754";
+import { supabase } from "./supabase-client.js?v=202612021813";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
 export const signOut = () => supabase.auth.signOut();
@@ -22,21 +22,55 @@ export async function getCurrentProfile() {
 // Admins always have the dashboard; everyone else needs the Guest Dashboard box ticked.
 export const canOpenDashboard = (p) => !!p && (p.is_admin === true || p.dashboard_access === true);
 
-// Headline counts. Returns { ready: false } until the Guest Dashboard SQL has been run.
-export async function dashboardSummary() {
-  const count = (q) => q.then(({ count, error }) => { if (error) throw error; return count || 0; });
-  try {
-    const base = () => supabase.from("dashboard_people").select("id", { count: "exact", head: true });
-    const [people, l1, l2, l3] = await Promise.all([
-      count(base()),
-      count(base().eq("highest_level", "L1")),
-      count(base().eq("highest_level", "L2")),
-      count(base().eq("highest_level", "L3")),
-    ]);
-    const { data: last } = await supabase.from("dashboard_imports").select("created_at, file_name, imported_by_name").is("undone_at", null).order("created_at", { ascending: false }).limit(1);
-    return { ready: true, people, l1, l2, l3, lastImport: (last || [])[0] || null };
-  } catch (e) {
-    if (/dashboard_(people|imports)|schema cache|does not exist/i.test(e.message || "")) return { ready: false };
-    throw e;
+const missing = (e) => /dashboard_(records|imports)|completed_at|schema cache|does not exist/i.test(e?.message || "");
+const PAGE = 1000;
+
+// The rows of the latest finished import, as the dashboard reads them.
+// { missing: true } until the Guest Dashboard SQL has been run.
+export async function loadRecords() {
+  const { data: imps, error } = await supabase.from("dashboard_imports").select("*")
+    .not("completed_at", "is", null).is("undone_at", null).order("completed_at", { ascending: false }).limit(1);
+  if (error) { if (missing(error)) return { missing: true }; throw error; }
+  const imp = (imps || [])[0];
+  if (!imp) return { objs: [], imp: null };
+  const { count, error: cErr } = await supabase.from("dashboard_records").select("id", { count: "exact", head: true }).eq("import_id", imp.id);
+  if (cErr) { if (missing(cErr)) return { missing: true }; throw cErr; }
+  const pages = Math.ceil((count || 0) / PAGE), out = new Array(pages);
+  for (let i = 0; i < pages; i += 6) {
+    await Promise.all(Array.from({ length: Math.min(6, pages - i) }, async (_, k) => {
+      const p = i + k;
+      const { data, error: e } = await supabase.from("dashboard_records").select("rec").eq("import_id", imp.id).order("id").range(p * PAGE, p * PAGE + PAGE - 1);
+      if (e) throw e;
+      out[p] = (data || []).map((r) => r.rec);
+    }));
   }
+  return { objs: out.flat(), imp };
+}
+
+// Admins only: saves a cleaned export for everyone. The new rows go in first and the import is
+// marked complete before the older rows are removed, so a failed import leaves the old list in place.
+export async function saveImport({ file_name, rows, people_count, found_count, rtd_removed, data_through }, onProgress) {
+  const me = await getCurrentProfile();
+  const { data: imp, error } = await supabase.from("dashboard_imports").insert({
+    file_name, row_count: rows.length, people_count, found_count, rtd_removed, data_through,
+    imported_by: me?.id || null, imported_by_name: me?.full_name || null,
+  }).select().single();
+  if (error) throw new Error(missing(error) ? "Run the Guest Dashboard SQL in Supabase first." : error.message);
+  try {
+    const CHUNK = 500;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const { error: e } = await supabase.from("dashboard_records").insert(rows.slice(i, i + CHUNK).map((rec) => ({ import_id: imp.id, rec })));
+      if (e) throw e;
+      onProgress?.(Math.min(i + CHUNK, rows.length), rows.length);
+    }
+    const done = new Date().toISOString();
+    const { error: e2 } = await supabase.from("dashboard_imports").update({ completed_at: done }).eq("id", imp.id);
+    if (e2) throw e2;
+    imp.completed_at = done;
+  } catch (e) {
+    await supabase.from("dashboard_imports").delete().eq("id", imp.id); // its rows go with it
+    throw new Error("The import didn't finish, so nothing changed: " + (e.message || e));
+  }
+  await supabase.from("dashboard_records").delete().neq("import_id", imp.id);
+  return imp;
 }

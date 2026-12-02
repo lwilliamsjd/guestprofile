@@ -1,15 +1,19 @@
-/* Guest Dashboard: uses the CRM stylesheet (../../crm/css/styles.css) for the shared GR look.
-   Only what is specific to this tool goes here. */
-.dash-empty { text-align: center; padding: 48px 24px; }
-.dash-empty svg { width: 30px; height: 30px; color: var(--red); margin-bottom: 10px; }
-.dash-empty h3 { justify-content: center; font-size: 17px; margin-bottom: 6px; }
-.dash-empty p { color: var(--grey); font-size: 13.5px; max-width: 520px; margin: 0 auto; line-height: 1.5; }
-.dash-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.dash-tile { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
-.dash-tile .big { font-size: 26px; font-weight: 800; line-height: 1.1; }
-.dash-tile .tl { color: var(--grey); font-size: 12.5px; margin-top: 4px; }
-.dash-tile.l1 { box-shadow: inset 0 2px 0 #9ca3af; }
-.dash-tile.l2 { box-shadow: inset 0 2px 0 var(--blue, #4d8bff); }
-.dash-tile.l3 { box-shadow: inset 0 2px 0 var(--red); }
-.dash-noaccess { max-width: 460px; margin: 80px auto; }
-@media (max-width: 900px) { .dash-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Guest Dashboard: this site's additions on top of buyerlist.css (Rob's look). */
+.switcher a{color:var(--text2);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;white-space:nowrap;border-radius:999px;text-decoration:none}
+.switcher a:hover{color:var(--text)}
+.switcher a.on{background:var(--red);color:#fff}
+.who{text-decoration:none}
+@media (max-width:1380px){.switcher a{padding:6px 8px;font-size:10.5px}}
+@media (max-width:980px){.switcher a{padding:6px 7px;font-size:10px;letter-spacing:.05em}}
+/* sign in and no access screens */
+#gate[hidden]{display:none}
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(circle at 50% 20%,#1a0e10 0%,var(--bg) 60%)}
+.gate-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px 28px;width:100%;max-width:360px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.gate-card h1{font-family:var(--cond);font-style:italic;font-weight:800;text-transform:uppercase;font-size:26px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.gate-card h1 i{width:9px;height:9px;border-radius:50%;background:var(--red);display:inline-block}
+.gate-card p{color:var(--text2);font-size:13px;margin:0 0 16px}
+.gate-card label{display:block;font-size:12px;color:var(--text2);margin:12px 0 6px}
+.gate-card input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:7px;border:1px solid var(--input-border);background:var(--input);color:var(--text);font:inherit}
+.gate-card input:focus{outline:none;border-color:var(--red)}
+.gate-card .btn{margin-top:18px;width:100%;justify-content:center}
+.gate-err{color:var(--red-text);font-size:12px;min-height:14px;margin-top:8px}

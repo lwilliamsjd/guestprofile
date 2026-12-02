@@ -1850,3 +1850,36 @@ begin
 end $$;
 revoke all on dashboard_imports, dashboard_people from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- GUEST DASHBOARD: EXPORT ROWS (run after GUEST DASHBOARD: ACCESS AND TABLES)
+-- The dashboard now keeps the FileMaker (GIH) export row by row, the way
+-- Rob's dashboard reads it, and counts everything in the browser.
+-- dashboard_records: one row per export row, as cleaned by the import:
+-- no phones, no street addresses, no Acxiom income / net worth / home value /
+-- affordability, no deceased / prison / profanity / dispute flags, and no
+-- Right to Delete people at all.
+-- Each import adds its rows, is marked complete, then the older rows are
+-- deleted, so a failed import never leaves the dashboard half empty.
+-- dashboard_people (from the earlier block) was never used and is dropped.
+-- Safe to run more than once.
+-- ============================================================
+drop table if exists dashboard_people;
+
+alter table dashboard_imports add column if not exists completed_at timestamptz;
+alter table dashboard_imports add column if not exists data_through timestamptz;
+
+create table if not exists dashboard_records (
+  id bigint generated always as identity primary key,
+  import_id uuid not null references dashboard_imports(id) on delete cascade,
+  rec jsonb not null
+);
+create index if not exists dashboard_records_import_idx on dashboard_records (import_id, id);
+
+alter table dashboard_records enable row level security;
+drop policy if exists dash_read on dashboard_records;
+drop policy if exists dash_write on dashboard_records;
+create policy dash_read on dashboard_records for select using (public.has_dashboard_access());
+create policy dash_write on dashboard_records for all using (public.is_admin()) with check (public.is_admin());
+revoke all on dashboard_records from anon;
+notify pgrst, 'reload schema';
