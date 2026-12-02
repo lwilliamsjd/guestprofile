@@ -1,4 +1,4 @@
-import { GRGT_LOGO } from "./logo.js?v=202612011720";
+import { GRGT_LOGO } from "./logo.js?v=202612021631";
 // Outputs for an applicant:
 //  1) a plain text summary to paste into the other internal tool
 //  2) the two page Buyer Profile PDF (built as HTML, printed to PDF)
@@ -594,8 +594,7 @@ export function buildPersonaHtml(a, opts = {}) {
     </div>
     <div class="bottom">
       <div class="asmt">
-        <h3>CONCIERGE ASSESSMENT</h3>
-        ${recBadge("rec-lg")}
+        <h3>CONCIERGE ASSESSMENT${recBadge("rec-lg")}</h3>
         <div class="fit" data-fit="Concierge assessment">
           ${has(a.assessment) ? `<p>${e(a.assessment)}</p>` : `<div class="none light">Not written yet</div>`}
           <ul class="pm">${linesOf(a.strengths).map((x) => `<li><i class="plus">+</i>${e(x)}</li>`).join("")}${linesOf(a.concerns).map((x) => `<li><i class="flag">!</i>${e(x)}</li>`).join("")}</ul>
@@ -787,7 +786,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .p2-sub { font: 600 11px "Barlow Condensed"; letter-spacing: .12em; color: #5c5c64; }
 .rec { display: inline-block; width: 120px; height: 28px; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .rec-tb { width: 64px; height: 17px; }
-.rec-lg { margin-bottom: 8px; width: 110px; height: 22px; }
+.rec-lg { width: 90px; height: 14px; margin: -4px 0 -4px 14px; vertical-align: middle; }
 .sect { display: flex; align-items: center; justify-content: space-between; background: #ececef; height: 28px; margin: 2px 0 10px; padding-right: 36px; flex-shrink: 0; }
 .sect-tab { background: #eb0a1e; color: #fff; font: italic 800 16px "Barlow Condensed"; letter-spacing: .04em; padding: 0 20px 0 36px; height: 36px; display: flex; align-items: center; clip-path: polygon(0 0, 100% 0, 100% 80%, 92% 100%, 0 100%); margin-top: 6px; }
 .sect-r { font: 600 9px "Barlow Condensed"; letter-spacing: .14em; color: #5c5c64; }
@@ -852,7 +851,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .bottom .none.light { color: #9a9aa2; }
 .pm li { color: #18181b; } .pm i { color: #fff; }
 .decision { border-left: 1px solid #d6d6db; padding-left: 24px; }
-.asmt .fit { max-height: 104px; font-size: 10.5px; line-height: 1.45; }
+.asmt .fit { max-height: 138px; font-size: 10.5px; line-height: 1.45; }
 .pm li { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; font-size: 10px; }
 .pm i { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font: 800 10px Barlow; font-style: normal; }
 .pm .plus { background: #1f8a4c; } .pm .flag { background: #c9890a; }
