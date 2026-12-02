@@ -1,6 +1,6 @@
 // Every Guest Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Applicants CRM.
-import { supabase } from "./supabase-client.js?v=202612021813";
+import { supabase } from "./supabase-client.js?v=202612021820";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
 export const signOut = () => supabase.auth.signOut();

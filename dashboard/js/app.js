@@ -1,7 +1,7 @@
 // Guest Dashboard: the third tool (Rob's buyer list dashboard). Same login as the CRM and
 // Applicants CRM, but its own data and its own access (Team and access → Guest Dashboard).
 // This file signs the person in and checks access, then loads the screens (buyerlist.js).
-import * as api from "./api.js?v=202612021813";
+import * as api from "./api.js?v=202612021820";
 
 const gate = document.getElementById("gate");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -10,7 +10,7 @@ let started = false;
 function showLogin() {
   gate.hidden = false;
   gate.innerHTML = `<div class="gate"><form class="gate-card" id="login-form">
-    <h1><i></i>Guest Dashboard</h1><p>Sign in to continue.</p>
+    <h1><i></i>Portal</h1><p>Sign in to continue.</p>
     <label for="lg-email">Email</label><input type="email" id="lg-email" required autocomplete="username">
     <label for="lg-pw">Password</label><input type="password" id="lg-pw" required autocomplete="current-password">
     <div class="gate-err" id="lg-err"></div>
@@ -46,7 +46,7 @@ async function boot() {
   gate.hidden = true; gate.innerHTML = "";
   document.getElementById("topbar").hidden = false;
   document.getElementById("view").hidden = false;
-  await import("./buyerlist.js?v=202612021813");
+  await import("./buyerlist.js?v=202612021820");
 }
 
 // Never await Supabase calls inside the auth callback (supabase-js holds its lock); defer instead.

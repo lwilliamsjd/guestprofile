@@ -813,7 +813,7 @@ const ICONS = {
 };
 const icon = (n, s) => `<svg width="${s || 15}" height="${s || 15}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 function pageHead(title, sub, actions) {
-  return `<div class="ph"><div><div class="ptitle"><span class="stripe" aria-hidden="true"><i></i><i></i><i></i></span><h1>${title}</h1></div>${sub ? `<div class="psub">${sub}</div>` : ''}</div><div class="actions">${actions || ''}</div></div>`;
+  return `<div class="ph"><div><div class="ptitle"><h1>${title}</h1></div>${sub ? `<div class="psub">${sub}</div>` : ''}</div><div class="actions">${actions || ''}</div></div>`;
 }
 function cardHead(title, ic, meta) { return `<div class="ch"><h3>${ic ? icon(ic, 16) : ''}${title}</h3>${meta ? `<div class="meta">${meta}</div>` : ''}</div>`; }
 function segUI(k, options, label) {
@@ -2070,18 +2070,19 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { r.innerHTML = ''; }, 3600);
 }
 function renderTopbar() {
+  // same markup and classes as the top bar in the Concierge CRM and Applicants CRM
   const tb = document.getElementById('topbar'); if (!tb) return;
   const p = GRC.profile || {}, ini = String(p.full_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  tb.innerHTML = `<nav class="switcher" aria-label="Switch tool"><span class="dot"></span>${p.crm_access === false ? '' : '<a href="../crm/" data-tool="crm">Concierge CRM</a>'}<a href="../profiles/" data-tool="profiles">Applicants CRM</a><a href="../dashboard/" class="on" data-tool="dashboard" aria-current="page">Guest Dashboard</a></nav>
-    <nav class="tabs" id="tabs" aria-label="Sections"></nav>
-    <div class="tb-right"><div style="position:relative"><label class="searchbox">${icon('search', 14)}<input id="gsearch" type="search" placeholder="Search people or ZIP" autocomplete="off" aria-label="Search people or ZIP"><span class="kbd">Ctrl K</span></label><div id="gresults"></div></div>
-    <a class="who" href="../profiles/#/account" title="Account"><span class="avatar">${esc(ini)}</span><span class="nm">${esc(p.full_name || '')}</span>${p.is_admin ? '<span class="admintag">ADMIN</span>' : ''}</a><button type="button" class="btn sm ghost" id="logout-btn">Log Out</button></div>`;
-  tb.querySelectorAll('.switcher a').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('grc-last-tool', a.dataset.tool); } catch (e) { /* ignore */ } }));
+  tb.innerHTML = `<div class="tool-switch" role="tablist" aria-label="Switch tool"><span class="brand-dot"></span>${p.crm_access === false ? '' : '<a href="../crm/" class="ts-opt" data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>'}<a href="../profiles/" class="ts-opt" data-tool="profiles" role="tab" aria-selected="false">Applicants<span class="ts-long"> CRM</span></a><a href="../dashboard/" class="ts-opt on" data-tool="dashboard" role="tab" aria-selected="true"><span class="ts-long">Guest </span>Dashboard</a></div>
+    <nav class="nav" id="tabs" aria-label="Sections"></nav>
+    <div class="user-area"><div style="position:relative"><label class="searchbox">${icon('search', 14)}<input id="gsearch" type="search" placeholder="Search people or ZIP" autocomplete="off" aria-label="Search people or ZIP"><span class="kbd">Ctrl K</span></label><div id="gresults"></div></div>
+    <a class="user-chip" href="../profiles/#/account" title="Account"><span class="user-avatar">${esc(ini)}</span><span class="user-name">${esc(p.full_name || '')}</span>${p.is_admin ? '<span class="admin-tag">Admin</span>' : ''}</a><button type="button" class="grc-btn grc-btn-ghost" id="logout-btn" aria-label="Log out">Log Out</button></div>`;
+  tb.querySelectorAll('.ts-opt').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('grc-last-tool', a.dataset.tool); } catch (e) { /* ignore */ } }));
   const lo = document.getElementById('logout-btn'); if (lo && GRC.signOut) lo.addEventListener('click', () => GRC.signOut());
 }
 function renderTabs() {
   const t = document.getElementById('tabs');
-  if (t) t.innerHTML = TABS.map(([k, n]) => `<button type="button" class="${UI.tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}"${UI.tab === k ? ' aria-current="page"' : ''}>${n}</button>`).join('');
+  if (t) t.innerHTML = TABS.map(([k, n]) => `<a href="#" class="${UI.tab === k ? 'active' : ''}" data-action="tab" data-tab="${k}"${UI.tab === k ? ' aria-current="page"' : ''}>${n}</a>`).join('');
 }
 function render() {
   const view = document.getElementById('view'); if (!view) return;
@@ -2185,6 +2186,7 @@ function onClick(ev) {
   const el = ev.target.closest('[data-action]');
   if (!ev.target.closest('#gresults') && !ev.target.closest('.searchbox')) closeMenus();
   if (!el || el.disabled) return;
+  if (el.tagName === 'A' && el.getAttribute('href') === '#') ev.preventDefault();
   const fn = ACTIONS[el.dataset.action];
   if (fn) fn(el, ev);
 }
