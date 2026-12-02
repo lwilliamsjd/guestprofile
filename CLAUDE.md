@@ -17,9 +17,9 @@ One site, one Supabase database, one login. The switch at the top left of each t
 | Address | Tool | Who sees it |
 |---|---|---|
 | `/crm/` | **Concierge CRM**: Meisters (dealer contacts), conversations log, follow ups, nominated guests per Meister, analytics, guest map report | Admin and Full access only |
-| `/profiles/` | **Applicant Profiles**: applicant interview form and Buyer Profile PDF, **Inquiries**, **Level 3 Data**, analytics, inquiry map report, notifications, Account / Team and access | Everyone, including clients |
+| `/profiles/` | **Applicants CRM** (called Applicant Profiles before Dec 2026; the URL and code still say `profiles`): applicant interview form and Buyer Profile PDF, **Inquiries**, **Level 3 Data**, analytics, inquiry map report, notifications, Account / Team and access | Everyone, including clients |
 
-Access levels (Profiles → Account → Team and access, admins only): **Admin** (everything, deletes, manages users, resets passwords), **Full access** (CRM and Profiles), **Profiles only** (clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Profiles calls returns Meister details only when `has_crm_access()` is true.
+Access levels (Applicants CRM → Account → Team and access, admins only): **Admin** (everything, deletes, manages users, resets passwords), **Full access** (Concierge CRM and Applicants CRM), **Applicants CRM only** (shown as level `profiles` in code; clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Applicants CRM calls returns Meister details only when `has_crm_access()` is true.
 
 ## Stack and deploying
 * Plain HTML, CSS and JavaScript ES modules. No framework, no build step, no npm. Hash routing (`#/meister/<id>`, `#/inquiries/<id>`, ...).
@@ -40,13 +40,13 @@ crm/index.html, css/, js/
   js/guestmap.js             CRM guest map / 2 page PDF report (guestmap-legacy.js = the old heat map, kept)
   js/export.js, import-export.js   Excel export / old CRM import
 profiles/index.html, css/, js/
-  js/app.js                  every Profiles screen (applicants list, interview form, inquiries, Level 3 Data
+  js/app.js                  every Applicants CRM screen (applicants list, interview form, inquiries, Level 3 Data
                              and its Excel import, analytics, notifications, account, team and access)
-  js/api.js                  every Profiles database call (fetchAll pages past Supabase's 1000 row cap)
+  js/api.js                  every Applicants CRM database call (fetchAll pages past Supabase's 1000 row cap)
   js/outputs.js              text summary + Buyer Profile PDF  (DO NOT CHANGE, see rules)
   js/inquirymap.js           Inquiries / Level 3 map report (2 page PDF)
   js/geo.js                  ZIP → location helpers
-sql/schema.sql               Profiles tables (applicants, inquiries, ...)
+sql/schema.sql               Applicants CRM tables (applicants, inquiries, ...)
 sql/crm_schema.sql           CRM tables and every later feature block
 sql/crm_import.sql           one time import of the old CRM (already done)
 supabase/functions/admin-users/index.ts   Edge Function: create logins, reset passwords (admins only)
@@ -65,7 +65,7 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 * Test SQL against a local Postgres when you can.
 
 **Security:**
-* RLS is on for every table. CRM tables also carry a restrictive policy `crm_access_only` using `public.has_crm_access()`, so Profiles only users get nothing from them even if the front end asks.
+* RLS is on for every table. CRM tables also carry a restrictive policy `crm_access_only` using `public.has_crm_access()`, so Applicants CRM only users get nothing from them even if the front end asks.
 * Cross tool lookups are `security definer` functions that check `auth.uid()` / `has_crm_access()` and null out Meister details for clients (`meister_guest_matches`, `inquiry_guest_links`, ...). Revoke execute from `anon` on new functions.
 * The Supabase **service role key** lives only in the Edge Function's environment and in the `grc-backups` repo secret. Never put it in this repo, the front end, or a chat.
 
@@ -87,7 +87,7 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 * Interface wording: short, plain, few hyphens; match the existing dark GR look (CSS variables at the top of each `styles.css`). The client sees these pages, so keep it clean and professional.
 
 ## Testing before pushing
-* `./dev/test-server.sh` serves a copy of both apps on http://localhost:8770 with `dev/fake-supabase.js` standing in for the database (data lives in the browser's localStorage under `fakedb`). Use `?u=u1` (admin), `?u=u2` (full access), `?u=u3` (client, Profiles only). Seed data with `localStorage.setItem("fakedb", JSON.stringify({...}))`. Playwright with Chromium works well against it for click throughs and screenshots.
+* `./dev/test-server.sh` serves a copy of both apps on http://localhost:8770 with `dev/fake-supabase.js` standing in for the database (data lives in the browser's localStorage under `fakedb`). Use `?u=u1` (admin), `?u=u2` (full access), `?u=u3` (client, Applicants CRM only). Seed data with `localStorage.setItem("fakedb", JSON.stringify({...}))`. Playwright with Chromium works well against it for click throughs and screenshots.
 * The fake database doesn't run SQL triggers or most RPCs. When a feature depends on a new RPC, add a small emulation for it in `dev/fake-supabase.js` and test the real SQL in Postgres.
 * Never test against the live site's data with made up records.
 * Show the person a screenshot of anything visual before or right after pushing.

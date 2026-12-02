@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612021634";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612021634";
-import { exportToExcel } from "./export.js?v=202612021634";
-import { wireImport } from "./import-export.js?v=202612021634";
+} from "./api.js?v=202612021735";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612021735";
+import { exportToExcel } from "./export.js?v=202612021735";
+import { wireImport } from "./import-export.js?v=202612021735";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -409,7 +409,7 @@ function wireToolSwitch() {
   link.addEventListener("click", (e) => {
     captureDrafts();
     const unsaved = Object.values(drafts).some((v) => String(v || "").trim());
-    if (unsaved && !confirm("You have text typed here that hasn't been logged or saved yet. Switch to Profiles anyway?")) { e.preventDefault(); return; }
+    if (unsaved && !confirm("You have text typed here that hasn't been logged or saved yet. Switch to Applicants CRM anyway?")) { e.preventDefault(); return; }
     try { localStorage.setItem("grc-last-tool", "profiles"); } catch {}
   });
 }
@@ -422,7 +422,7 @@ function renderShell(route, contentFn) {
         <div class="tool-switch" role="tablist" aria-label="Switch tool">
           <span class="brand-dot"></span>
           <a href="../crm/" class="ts-opt on" data-tool="crm" role="tab" aria-selected="true"><span class="ts-long">Concierge </span>CRM</a>
-          <a href="../profiles/" class="ts-opt " data-tool="profiles" role="tab" aria-selected="false"><span class="ts-long">Applicant </span>Profiles</a>
+          <a href="../profiles/" class="ts-opt " data-tool="profiles" role="tab" aria-selected="false">Applicants<span class="ts-long"> CRM</span></a>
         </div>
         <nav class="nav">
           <a href="#/dashboard" class="${route.name === "dashboard" || route.name === "meister" || route.name === "import" ? "active" : ""}">Meisters</a>
@@ -629,7 +629,7 @@ async function renderDashboard(route, seq) {
         </div>` : ""}
         ${myUnread.length ? `<div class="today-col">
           <div class="today-lbl">${I.bell} New activity (${myUnread.length})</div>
-          ${myUnread.some((n) => n.kind === "inquiry") ? `<a href="../profiles/#/inquiries" class="today-row"><span class="today-title"><span class="unread-dot"></span>${myUnread.filter((n) => n.kind === "inquiry").length} new ${myUnread.filter((n) => n.kind === "inquiry").length === 1 ? "inquiry" : "inquiries"}</span><span class="muted">Applicant Profiles</span></a>` : ""}
+          ${myUnread.some((n) => n.kind === "inquiry") ? `<a href="../profiles/#/inquiries" class="today-row"><span class="today-title"><span class="unread-dot"></span>${myUnread.filter((n) => n.kind === "inquiry").length} new ${myUnread.filter((n) => n.kind === "inquiry").length === 1 ? "inquiry" : "inquiries"}</span><span class="muted">Applicants CRM</span></a>` : ""}
           ${[...new Set(myUnread.filter((n) => n.meister_id).map((n) => n.meister_id))].slice(0, 5).map((id) => { const m = meisters.find((x) => x.id === id); return m ? `<a href="#/meister/${id}" class="today-row"><span class="today-title"><span class="unread-dot"></span>${escapeHtml(m.name)}</span><span class="muted">${escapeHtml(m.dealership || "")}</span></a>` : ""; }).join("")}
           <a href="#/notifications" class="today-more">All notifications</a>
         </div>` : ""}
@@ -1626,7 +1626,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612021634");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612021735");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1646,7 +1646,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612021634");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612021735");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -2100,7 +2100,7 @@ async function renderNotificationsPage(route, seq) {
   container.innerHTML = `
     <div class="page-header">
       <div><h1>Notifications</h1>
-        <p class="muted">When a teammate @mentions you, and new inquiries flagged "Notify team". Never your own actions. The same list shows in Applicant Profiles. ${unread.length ? unread.length + " unread." : "You're caught up."}</p>
+        <p class="muted">When a teammate @mentions you, and new inquiries flagged "Notify team". Never your own actions. The same list shows in Applicants CRM. ${unread.length ? unread.length + " unread." : "You're caught up."}</p>
       </div>
       <div class="page-actions">
         ${unread.length ? `<button id="mark-all-btn" class="btn btn-ghost">${I.check} Mark all read</button>` : ""}
@@ -2121,7 +2121,7 @@ async function renderNotificationsPage(route, seq) {
                 <span class="notif-ic ${n.kind === "mention" ? "mention" : ""} ${n.kind === "inquiry" ? "inq" : ""}">${n.kind === "inquiry" ? I.inbox : n.kind === "comment" ? I.reply : n.kind === "mention" ? "@" : n.kind === "assigned" ? I.calendar : I.note}</span>
                 <span class="notif-body">
                   <span class="notif-msg">${escapeHtml(n.message)}</span>
-                  <span class="muted">${n.kind === "inquiry" ? "Inquiries (Applicant Profiles)" : escapeHtml(n.meisters?.name || "")} · ${fmtTime(n.created_at)}</span>
+                  <span class="muted">${n.kind === "inquiry" ? "Inquiries (Applicants CRM)" : escapeHtml(n.meisters?.name || "")} · ${fmtTime(n.created_at)}</span>
                 </span>
                 ${n.read_at ? "" : `<span class="unread-dot"></span>`}
               </a>`
@@ -3822,9 +3822,9 @@ function guestFormHtml(existing, app) {
       <div id="${p}dup">${otherNominationsHtml(otherNominations(dv(`${p}name`, existing?.guest_name), existing?.meister_id || guestFormMeister, guestAllNames), true)}</div>
       <div class="g-sec">Profile</div>
       <div class="g-profile">
-        <div class="form-field"><label>Applicant Profile <span class="muted">(links the PDF straight from the Profiles tool)</span></label>
+        <div class="form-field"><label>Applicant Profile <span class="muted">(links the PDF straight from Applicants CRM)</span></label>
           ${st.applicant ? `<div class="g-linked">${I.link}<b>${escapeHtml(st.applicant.name)}</b>${st.applicant.city || st.applicant.state ? `<span class="muted">${escapeHtml([st.applicant.city, st.applicant.state].filter(Boolean).join(", "))}</span>` : ""}<a href="../profiles/#/p/${st.applicant.id}/outputs" target="_blank" rel="noopener" class="btn btn-sm">Open PDF</a><button type="button" class="btn btn-sm" data-gunlink>Unlink</button></div>`
-            : `<div class="g-search"><input type="text" id="${p}appq" placeholder="Search Applicant Profiles by name" autocomplete="off" /><div class="g-results" id="${p}appres"></div></div>`}
+            : `<div class="g-search"><input type="text" id="${p}appq" placeholder="Search applicant profiles by name" autocomplete="off" /><div class="g-results" id="${p}appres"></div></div>`}
         </div>
         <div class="form-field"><label>Or upload a PDF <span class="muted">(backup if the link isn't available)</span></label>
           <div class="g-upload">${st.newPdf ? `<span class="g-file">${I.upload}${escapeHtml(st.newPdf.name)} <span class="muted">(uploads on save)</span></span><button type="button" class="btn btn-sm" data-gpdf-clear>Remove</button>`

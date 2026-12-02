@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612021634";
+} from "./api.js?v=202612021735";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612021634";
-import { SUPABASE_URL } from "./config.js?v=202612021634";
+} from "./outputs.js?v=202612021735";
+import { SUPABASE_URL } from "./config.js?v=202612021735";
 
 const app = document.getElementById("app");
 
@@ -391,7 +391,7 @@ function shell(active, inner) {
         <div class="tool-switch" role="tablist" aria-label="Switch tool">
           <span class="brand-dot"></span>
           ${currentProfile?.crm_access === false ? "" : `<a href="../crm/" class="ts-opt " data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>`}
-          <a href="../profiles/" class="ts-opt on" data-tool="profiles" role="tab" aria-selected="true"><span class="ts-long">Applicant </span>Profiles</a>
+          <a href="../profiles/" class="ts-opt on" data-tool="profiles" role="tab" aria-selected="true">Applicants<span class="ts-long"> CRM</span></a>
         </div>
         <nav class="nav">
           <a href="#/" class="${active === "list" ? "active" : ""}">Applicants</a>
@@ -1924,7 +1924,7 @@ async function renderAnalytics(seq) {
     main.innerHTML = `
       <div class="page-header">
         <div><h1>Analytics</h1><p class="muted">${n} applicant${n === 1 ? "" : "s"} in view<span class="no-print"> · click any bar to see who's in it</span></p>
-          <p class="print-only print-meta">GR GT Applicant Profiles · ${escapeHtml(filterDesc())} · Generated ${fmtDate(new Date())}</p></div>
+          <p class="print-only print-meta">GR GT Applicants CRM · ${escapeHtml(filterDesc())} · Generated ${fmtDate(new Date())}</p></div>
         <div class="filters no-print" style="margin:0">
           <button class="btn" id="an-excel">${I.excel}Export Excel</button>
           <button class="btn btn-primary" id="an-print">${I.print}Print / Save PDF</button>
@@ -2037,9 +2037,9 @@ async function renderAnalytics(seq) {
 // ACCOUNT
 // ============================================================
 const ACCESS_LEVELS = [
-  ["admin", "Admin", "CRM and Profiles, can delete records and manage users"],
-  ["full", "Full access", "CRM and Profiles"],
-  ["profiles", "Profiles only", "Applicants, Inquiries and Analytics. No CRM (for clients)"],
+  ["admin", "Admin", "Concierge CRM and Applicants CRM, can delete records and manage users"],
+  ["full", "Full access", "Concierge CRM and Applicants CRM"],
+  ["profiles", "Applicants CRM only", "Applicants, Inquiries and Analytics. No Concierge CRM (for clients)"],
 ];
 const levelOf = (p) => (p.is_admin ? "admin" : p.crm_access === false ? "profiles" : "full");
 const levelOptions = (sel) => ACCESS_LEVELS.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
@@ -2756,7 +2756,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021634");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021735");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3157,7 +3157,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021634");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021735");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3251,7 +3251,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021634");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021735");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
