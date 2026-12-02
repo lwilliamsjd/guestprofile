@@ -1768,3 +1768,85 @@ drop policy if exists "applicant_photos_all" on applicant_photos;
 create policy "applicant_photos_all" on applicant_photos for all
   using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- GUEST DASHBOARD: ACCESS AND TABLES
+-- A third tool at /dashboard/ (Rob's buyer list dashboard). Separate from
+-- the CRM and Applicants CRM, and shares no guest data with them.
+-- profiles.dashboard_access = the "Guest Dashboard" checkbox in Team and
+-- access. Admins always have it; everyone else starts without it.
+-- dashboard_people: one row per email from the FileMaker (GIH) export.
+-- dashboard_imports: one row per import. Only admins import or change data;
+-- anyone with dashboard access can read it. Never store Right to Delete people.
+-- Safe to run more than once.
+-- ============================================================
+alter table profiles add column if not exists dashboard_access boolean not null default false;
+
+create or replace function public.has_dashboard_access()
+returns boolean language sql security definer stable set search_path = public as $$
+  select coalesce((select is_admin or dashboard_access from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.set_dashboard_access(p_user uuid, p_access boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can change Guest Dashboard access'; end if;
+  update public.profiles set dashboard_access = p_access where id = p_user;
+end $$;
+
+revoke execute on function public.has_dashboard_access() from anon;
+revoke execute on function public.set_dashboard_access(uuid, boolean) from anon;
+
+create table if not exists dashboard_imports (
+  id uuid primary key default gen_random_uuid(),
+  file_name text,
+  row_count integer not null default 0,
+  people_count integer not null default 0,
+  found_count integer,
+  rtd_removed integer not null default 0,
+  imported_by uuid references auth.users(id),
+  imported_by_name text,
+  created_at timestamptz not null default now(),
+  undone_at timestamptz
+);
+
+create table if not exists dashboard_people (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique check (email = lower(trim(email)) and email <> ''),
+  acxiom_id text,
+  first_name text,
+  last_name text,
+  city text,
+  state text,
+  zip text,
+  highest_level text check (highest_level is null or highest_level in ('L1','L2','L3','OT')),
+  levels jsonb not null default '{}'::jsonb,   -- first date and record count per level
+  record_count integer not null default 0,
+  last_record_at timestamptz,
+  is_test boolean not null default false,
+  is_internal boolean not null default false,  -- Toyota, Lexus or agency
+  unsubscribed boolean,
+  do_not_sell boolean,
+  answers jsonb not null default '{}'::jsonb,  -- Ready to Buy and My GR answers
+  details jsonb not null default '{}'::jsonb,  -- other kept fields, agreed with Rob
+  first_import_id uuid references dashboard_imports(id) on delete set null,
+  last_import_id uuid references dashboard_imports(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists dashboard_people_state_idx on dashboard_people (state, zip);
+
+alter table dashboard_imports enable row level security;
+alter table dashboard_people enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['dashboard_imports','dashboard_people'] loop
+    execute format('drop policy if exists dash_read on public.%I', t);
+    execute format('drop policy if exists dash_write on public.%I', t);
+    execute format('create policy dash_read on public.%I for select using (public.has_dashboard_access())', t);
+    execute format('create policy dash_write on public.%I for all using (public.is_admin()) with check (public.is_admin())', t);
+  end loop;
+end $$;
+revoke all on dashboard_imports, dashboard_people from anon;
+notify pgrst, 'reload schema';

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612021735";
+import { supabase } from "./supabase-client.js?v=202612021754";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -25,6 +25,11 @@ export async function setUserAccess(userId, level) {
   if (error) throw new Error(/set_user_access/.test(error.message) ? "Run crm-access.sql in Supabase first." : error.message);
 }
 // Creates a login through the admin-users Edge Function (needs the service key, so it can't run in the browser).
+// Guest Dashboard checkbox in Team and access (admins only).
+export async function setDashboardAccess(userId, on) {
+  const { error } = await supabase.rpc("set_dashboard_access", { p_user: userId, p_access: !!on });
+  if (error) throw new Error(/set_dashboard_access/.test(error.message) ? "Run the Guest Dashboard SQL in Supabase first." : error.message);
+}
 export async function createUserLogin({ full_name, email, password, level }) {
   return callAdminUsers({ full_name, email, password, level }, "Couldn't create the login");
 }

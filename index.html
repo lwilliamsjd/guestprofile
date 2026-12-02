@@ -14,7 +14,7 @@
       var last = null;
       try { last = localStorage.getItem("grc-last-tool"); } catch (e) {}
       var hash = location.hash;
-      var dest = hash && hash.length > 2 ? "profiles/" : last === "crm" ? "crm/" : "profiles/";
+      var dest = hash && hash.length > 2 ? "profiles/" : last === "crm" ? "crm/" : last === "dashboard" ? "dashboard/" : "profiles/";
       location.replace(dest + hash);
     })();
   </script>

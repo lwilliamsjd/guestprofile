@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612021735";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612021735";
-import { exportToExcel } from "./export.js?v=202612021735";
-import { wireImport } from "./import-export.js?v=202612021735";
+} from "./api.js?v=202612021754";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612021754";
+import { exportToExcel } from "./export.js?v=202612021754";
+import { wireImport } from "./import-export.js?v=202612021754";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -404,14 +404,13 @@ async function render() {
 // ---------- switching to Applicant Profiles ----------
 try { localStorage.setItem("grc-last-tool", "crm"); } catch {}
 function wireToolSwitch() {
-  const link = document.querySelector('.ts-opt[data-tool="profiles"]');
-  if (!link) return;
-  link.addEventListener("click", (e) => {
+  document.querySelectorAll('.ts-opt[data-tool="profiles"], .ts-opt[data-tool="dashboard"]').forEach((link) => link.addEventListener("click", (e) => {
     captureDrafts();
     const unsaved = Object.values(drafts).some((v) => String(v || "").trim());
-    if (unsaved && !confirm("You have text typed here that hasn't been logged or saved yet. Switch to Applicants CRM anyway?")) { e.preventDefault(); return; }
-    try { localStorage.setItem("grc-last-tool", "profiles"); } catch {}
-  });
+    const name = link.dataset.tool === "dashboard" ? "Guest Dashboard" : "Applicants CRM";
+    if (unsaved && !confirm(`You have text typed here that hasn't been logged or saved yet. Switch to ${name} anyway?`)) { e.preventDefault(); return; }
+    try { localStorage.setItem("grc-last-tool", link.dataset.tool); } catch {}
+  }));
 }
 
 function renderShell(route, contentFn) {
@@ -423,6 +422,7 @@ function renderShell(route, contentFn) {
           <span class="brand-dot"></span>
           <a href="../crm/" class="ts-opt on" data-tool="crm" role="tab" aria-selected="true"><span class="ts-long">Concierge </span>CRM</a>
           <a href="../profiles/" class="ts-opt " data-tool="profiles" role="tab" aria-selected="false">Applicants<span class="ts-long"> CRM</span></a>
+          ${currentProfile?.is_admin || currentProfile?.dashboard_access ? `<a href="../dashboard/" class="ts-opt " data-tool="dashboard" role="tab" aria-selected="false"><span class="ts-long">Guest </span>Dashboard</a>` : ""}
         </div>
         <nav class="nav">
           <a href="#/dashboard" class="${route.name === "dashboard" || route.name === "meister" || route.name === "import" ? "active" : ""}">Meisters</a>
@@ -1626,7 +1626,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612021735");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612021754");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1646,7 +1646,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612021735");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612021754");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;

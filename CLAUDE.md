@@ -11,15 +11,16 @@ This repo is public, so never write private details (names of client contacts, g
 * Never rewrite history (`git push --force`, rebase of pushed commits).
 * After a push, tell the person exactly what changed, any SQL they need to run, and to hard refresh (Ctrl+Shift+R).
 
-## The two tools
-One site, one Supabase database, one login. The switch at the top left of each tool jumps to the other.
+## The three tools
+One site, one Supabase database, one login. The switch at the top left of each tool jumps to the others (it only shows the tools that person can open).
 
 | Address | Tool | Who sees it |
 |---|---|---|
 | `/crm/` | **Concierge CRM**: Meisters (dealer contacts), conversations log, follow ups, nominated guests per Meister, analytics, guest map report | Admin and Full access only |
 | `/profiles/` | **Applicants CRM** (called Applicant Profiles before Dec 2026; the URL and code still say `profiles`): applicant interview form and Buyer Profile PDF, **Inquiries**, **Level 3 Data**, analytics, inquiry map report, notifications, Account / Team and access | Everyone, including clients |
+| `/dashboard/` | **Guest Dashboard** (Rob's buyer list dashboard, being built in steps): the FileMaker (GIH) buyer list, Levels 1 to 3. Its own tables (`dashboard_people`, `dashboard_imports`); shares no guest data with the other two tools | Admins, plus anyone with the Guest Dashboard box ticked (`profiles.dashboard_access`, checked by `has_dashboard_access()`) |
 
-Access levels (Applicants CRM → Account → Team and access, admins only): **Admin** (everything, deletes, manages users, resets passwords), **Full access** (Concierge CRM and Applicants CRM), **Applicants CRM only** (shown as level `profiles` in code; clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Applicants CRM calls returns Meister details only when `has_crm_access()` is true.
+Access (Applicants CRM → Account → Team and access, admins only) is shown as a checkbox per tool for each user: Admin, Concierge CRM, Applicants CRM (everyone, locked) and Guest Dashboard. Behind the first two are the access levels: **Admin** (everything, deletes, manages users, resets passwords), **Full access** (Concierge CRM and Applicants CRM), **Applicants CRM only** (shown as level `profiles` in code; clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Applicants CRM calls returns Meister details only when `has_crm_access()` is true.
 
 ## Stack and deploying
 * Plain HTML, CSS and JavaScript ES modules. No framework, no build step, no npm. Hash routing (`#/meister/<id>`, `#/inquiries/<id>`, ...).
@@ -39,6 +40,7 @@ crm/index.html, css/, js/
   js/api.js                  every CRM database call
   js/guestmap.js             CRM guest map / 2 page PDF report (guestmap-legacy.js = the old heat map, kept)
   js/export.js, import-export.js   Excel export / old CRM import
+dashboard/index.html, css/, js/  Guest Dashboard (uses ../crm/css/styles.css plus css/dashboard.css; js/app.js screens, js/api.js database calls)
 profiles/index.html, css/, js/
   js/app.js                  every Applicants CRM screen (applicants list, interview form, inquiries, Level 3 Data
                              and its Excel import, analytics, notifications, account, team and access)
@@ -92,7 +94,10 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 * Never test against the live site's data with made up records.
 * Show the person a screenshot of anything visual before or right after pushing.
 
-## Merging Rob's tracking tool into this site (planned)
+## Merging Rob's tracking tool into this site (now Guest Dashboard, in progress)
+Decided Dec 2026: it is its own tool, **Guest Dashboard** at `/dashboard/`, with its own per user access, and no data links to the CRM or Applicants CRM for now. Rob's HTML and FileMaker exports hold personal data (and Acxiom household estimates): never commit them or any export to this repo. Data comes in through a browser side Excel import into `dashboard_people`; drop anyone with RTDFlag = Y.
+
+Original suggested approach:
 Rob has a separate HTML tool with a more detailed breakdown of the program, built from this CRM's design, so it shares the same look and layout. The plan is to bring it into this site. Suggested approach:
 1. Read Rob's HTML first and list its screens, data and calculations. Ask Rob what is the source of truth for each piece of data and who should see it (Admin / Full access / clients).
 2. Map its data onto the existing tables first (Meisters, guests, applicants, inquiries) instead of duplicating them. Only add new tables for data that truly doesn't exist yet, with RLS (and `crm_access_only` if clients must not see it).

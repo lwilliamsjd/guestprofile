@@ -5,16 +5,16 @@ import {
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
-  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, createUserLogin, resetUserPassword,
+  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612021735";
+} from "./api.js?v=202612021754";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612021735";
-import { SUPABASE_URL } from "./config.js?v=202612021735";
+} from "./outputs.js?v=202612021754";
+import { SUPABASE_URL } from "./config.js?v=202612021754";
 
 const app = document.getElementById("app");
 
@@ -367,10 +367,8 @@ function handleAuthChange(s) {
 // ---------- switching to the CRM ----------
 try { localStorage.setItem("grc-last-tool", "profiles"); } catch {}
 function wireToolSwitch() {
-  const link = document.querySelector('.ts-opt[data-tool="crm"]');
-  if (!link) return;
-  link.addEventListener("click", (e) => {
-    try { localStorage.setItem("grc-last-tool", "crm"); } catch {}
+  document.querySelectorAll('.ts-opt[data-tool="crm"], .ts-opt[data-tool="dashboard"]').forEach((link) => link.addEventListener("click", (e) => {
+    try { localStorage.setItem("grc-last-tool", link.dataset.tool); } catch {}
     if (!dirty) return;
     // let autosave finish first so nothing typed is lost
     e.preventDefault();
@@ -381,7 +379,7 @@ function wireToolSwitch() {
       setTimeout(wait, 150);
     };
     wait();
-  });
+  }));
 }
 
 function shell(active, inner) {
@@ -392,6 +390,7 @@ function shell(active, inner) {
           <span class="brand-dot"></span>
           ${currentProfile?.crm_access === false ? "" : `<a href="../crm/" class="ts-opt " data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>`}
           <a href="../profiles/" class="ts-opt on" data-tool="profiles" role="tab" aria-selected="true">Applicants<span class="ts-long"> CRM</span></a>
+          ${currentProfile?.is_admin || currentProfile?.dashboard_access ? `<a href="../dashboard/" class="ts-opt " data-tool="dashboard" role="tab" aria-selected="false"><span class="ts-long">Guest </span>Dashboard</a>` : ""}
         </div>
         <nav class="nav">
           <a href="#/" class="${active === "list" ? "active" : ""}">Applicants</a>
@@ -2036,26 +2035,36 @@ async function renderAnalytics(seq) {
 // ============================================================
 // ACCOUNT
 // ============================================================
-const ACCESS_LEVELS = [
-  ["admin", "Admin", "Concierge CRM and Applicants CRM, can delete records and manage users"],
-  ["full", "Full access", "Concierge CRM and Applicants CRM"],
-  ["profiles", "Applicants CRM only", "Applicants, Inquiries and Analytics. No Concierge CRM (for clients)"],
+// The tools a login can open, shown as checkboxes. Admin and Concierge CRM map onto the access level;
+// everyone has Applicants CRM; Guest Dashboard is its own setting (profiles.dashboard_access).
+const TA_TOOLS = [
+  ["admin", "Admin", "Every tool, deletes, and managing users"],
+  ["crm", "Concierge CRM", "Meisters, guests, activity and follow ups"],
+  ["profiles", "Applicants CRM", "Everyone has this"],
+  ["dash", "Guest Dashboard", "Buyer list dashboard"],
 ];
-const levelOf = (p) => (p.is_admin ? "admin" : p.crm_access === false ? "profiles" : "full");
-const levelOptions = (sel) => ACCESS_LEVELS.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
+function taChips(p, { me, noDash, prefix = "" }) {
+  const admin = !!p.is_admin, on = { admin, crm: admin || p.crm_access !== false, profiles: true, dash: admin || p.dashboard_access === true };
+  return TA_TOOLS.map(([k, label, hint]) => {
+    const locked = me || k === "profiles" || (admin && (k === "crm" || k === "dash")) || (k === "dash" && noDash);
+    const why = me ? "You can't change your own access" : k === "profiles" ? "Everyone has Applicants CRM" : k === "dash" && noDash ? "Run the Guest Dashboard SQL in Supabase first" : admin && k !== "admin" ? "Admins have every tool" : hint;
+    return `<label class="ta-tool ${on[k] ? "on" : ""} ${locked ? "locked" : ""} ta-${k}" title="${escapeHtml(why)}"><input type="checkbox" data-k="${k}" ${prefix ? `id="${prefix}-${k}"` : `data-uid="${p.id}"`} ${on[k] ? "checked" : ""} ${locked ? "disabled" : ""}><span class="ta-box">${I.check}</span>${label}</label>`;
+  }).join("");
+}
 
 async function paintTeamAccess(box) {
   let people;
   try { people = await listTeamAccess(); } catch (e) { box.className = ""; box.innerHTML = `<p class="muted">Couldn't load the team.</p>`; return; }
   box.className = "";
   if (people.length && !("crm_access" in people[0])) { box.innerHTML = `<p class="muted">Run crm-access.sql in Supabase to turn this on.</p>`; return; }
+  const noDash = people.length > 0 && !("dashboard_access" in people[0]);
   const tempPw = () => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; const a = new Uint32Array(12); crypto.getRandomValues(a); return Array.from(a, (n) => c[n % c.length]).join(""); };
   box.innerHTML = `
-    <div class="ta-legend">${ACCESS_LEVELS.map(([, l, d]) => `<div><b>${l}</b><span class="muted">${d}</span></div>`).join("")}</div>
+    <p class="muted ta-intro">Tick the tools each person can open. Everyone has Applicants CRM. Admins have every tool and can manage users.${noDash ? " Run the Guest Dashboard SQL in Supabase to turn on the Guest Dashboard box." : ""}</p>
     <div class="team-access">${people.map((p) => {
       const me = p.id === currentProfile.id;
       return `<div class="ta-row"><div class="ta-who"><b>${escapeHtml(p.full_name || p.email || "")}</b>${me ? ` <span class="muted">(you)</span>` : ""}<div class="muted">${escapeHtml(p.email || "")}</div></div>
-        <div class="ta-ctrls">${me ? "" : `<button type="button" class="btn btn-sm ta-reset" data-uid="${p.id}" data-name="${escapeHtml(p.full_name || p.email || "")}" data-email="${escapeHtml(p.email || "")}" title="Set a new temporary password for ${escapeHtml(p.full_name || "them")}">${I.key || ""}Reset password</button>`}<select class="ta-level lvl-${levelOf(p)}" data-uid="${p.id}" ${me ? `disabled title="You can't change your own access"` : ""}>${levelOptions(levelOf(p))}</select></div></div>
+        <div class="ta-ctrls"><div class="ta-tools">${taChips(p, { me, noDash })}</div>${me ? "" : `<button type="button" class="btn btn-sm ta-reset" data-uid="${p.id}" data-name="${escapeHtml(p.full_name || p.email || "")}" data-email="${escapeHtml(p.email || "")}" title="Set a new temporary password for ${escapeHtml(p.full_name || "them")}">${I.key || ""}Reset password</button>`}</div></div>
         ${me ? "" : `<div class="ta-reset-box" data-for="${p.id}" hidden></div>`}`;
     }).join("")}</div>
     <div class="ta-add-wrap">
@@ -2065,24 +2074,35 @@ async function paintTeamAccess(box) {
           <div class="form-field"><label>Full name</label><input type="text" id="ta-name" maxlength="120" required></div>
           <div class="form-field"><label>Email</label><input type="email" id="ta-email" maxlength="160" required></div>
           <div class="form-field"><label>Temporary password <span class="hint">(they can change it under Account)</span></label><div class="ta-pw"><input type="text" id="ta-pw" minlength="8" maxlength="72" required><button type="button" class="btn btn-sm" id="ta-pw-new">New</button></div></div>
-          <div class="form-field"><label>Access</label><select id="ta-level">${levelOptions("full")}</select></div>
+          <div class="form-field"><label>Tools they can open</label><div class="ta-tools ta-new">${taChips({ is_admin: false, crm_access: true, dashboard_access: false }, { noDash, prefix: "ta-new" })}</div></div>
         </div>
         <div class="ta-add-actions"><button type="submit" class="btn btn-primary">${I.plus}Create login</button><button type="button" class="btn" id="ta-add-cancel">Cancel</button></div>
       </form>
       <div id="ta-made"></div>
     </div>`;
-  box.querySelectorAll("select.ta-level").forEach((sel) => {
-    let was = sel.value;
-    sel.addEventListener("change", async () => {
-      const lvl = sel.value; sel.disabled = true;
-      try {
-        await setUserAccess(sel.dataset.uid, lvl);
-        sel.className = `ta-level lvl-${lvl}`; was = lvl;
-        toast(`Access changed to ${ACCESS_LEVELS.find((x) => x[0] === lvl)[1]}`);
-      } catch (e) { sel.value = was; toast(e.message || "Couldn't change access"); }
-      sel.disabled = false;
-    });
+  const toolsText = (lvl, dash) => [lvl === "admin" ? "Admin" : "", lvl !== "profiles" ? "Concierge CRM" : "", "Applicants CRM", lvl === "admin" || dash ? "Guest Dashboard" : ""].filter(Boolean).join(", ");
+  box.querySelectorAll(".team-access .ta-tool input:not(:disabled)").forEach((cb) => cb.addEventListener("change", async () => {
+    const p = people.find((x) => x.id === cb.dataset.uid), k = cb.dataset.k, val = cb.checked;
+    cb.disabled = true;
+    try {
+      if (k === "dash") await setDashboardAccess(p.id, val);
+      else await setUserAccess(p.id, k === "admin" ? (val ? "admin" : "full") : (val ? "full" : "profiles"));
+      toast(`${p.full_name || p.email}: ${k === "dash" ? `Guest Dashboard ${val ? "on" : "off"}` : k === "admin" ? (val ? "now an Admin" : "no longer an Admin") : `Concierge CRM ${val ? "on" : "off"}`}`);
+      await paintTeamAccess(box);
+    } catch (e) { cb.checked = !val; cb.disabled = false; toast(e.message || "Couldn't change access"); }
+  }));
+  // the new user form: Admin ticks (and locks) every tool
+  const nb = (k) => box.querySelector(`#ta-new-${k}`);
+  const syncNew = () => box.querySelectorAll(".ta-new .ta-tool").forEach((l) => {
+    const i = l.querySelector("input"), k = i.dataset.k, adm = nb("admin").checked;
+    if (k === "crm" || (k === "dash" && !noDash)) {
+      if (adm && !i.disabled) { i.dataset.was = i.checked ? "1" : ""; i.checked = true; }
+      else if (!adm && i.disabled) i.checked = !!i.dataset.was; // back to what it was before Admin
+      i.disabled = adm;
+    }
+    l.classList.toggle("on", i.checked); l.classList.toggle("locked", i.disabled);
   });
+  box.querySelectorAll(".ta-new input").forEach((i) => i.addEventListener("change", syncNew));
   // reset a forgotten password: admin sets a new temporary one and passes it along
   box.querySelectorAll(".ta-reset").forEach((b) => b.addEventListener("click", () => {
     const rb = box.querySelector(`.ta-reset-box[data-for="${b.dataset.uid}"]`);
@@ -2117,12 +2137,14 @@ async function paintTeamAccess(box) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = form.querySelector("button[type=submit]");
-    const v = { full_name: box.querySelector("#ta-name").value.trim(), email: box.querySelector("#ta-email").value.trim().toLowerCase(), password: box.querySelector("#ta-pw").value, level: box.querySelector("#ta-level").value };
+    const adm = nb("admin").checked, dash = !adm && !noDash && nb("dash").checked;
+    const v = { full_name: box.querySelector("#ta-name").value.trim(), email: box.querySelector("#ta-email").value.trim().toLowerCase(), password: box.querySelector("#ta-pw").value, level: adm ? "admin" : nb("crm").checked ? "full" : "profiles" };
     btn.disabled = true;
     try {
-      await createUserLogin(v);
+      const made = await createUserLogin(v);
+      if (dash && made?.id) await setDashboardAccess(made.id, true).catch(() => toast("Login created, but Guest Dashboard access didn't save. Tick it in the list."));
       await paintTeamAccess(box);
-      box.querySelector("#ta-made").innerHTML = `<div class="banner ta-made">${I.check}<div><b>Login created for ${escapeHtml(v.full_name)}</b> (${escapeHtml(ACCESS_LEVELS.find((x) => x[0] === v.level)[1])}). Send them these sign in details:<div class="ta-creds">Site: ${escapeHtml(window.location.origin + "/")}<br>Email: ${escapeHtml(v.email)}<br>Temporary password: ${escapeHtml(v.password)}</div></div><button type="button" class="btn btn-sm" id="ta-copy">Copy</button></div>`;
+      box.querySelector("#ta-made").innerHTML = `<div class="banner ta-made">${I.check}<div><b>Login created for ${escapeHtml(v.full_name)}</b> (${escapeHtml(toolsText(v.level, dash))}). Send them these sign in details:<div class="ta-creds">Site: ${escapeHtml(window.location.origin + "/")}<br>Email: ${escapeHtml(v.email)}<br>Temporary password: ${escapeHtml(v.password)}</div></div><button type="button" class="btn btn-sm" id="ta-copy">Copy</button></div>`;
       box.querySelector("#ta-copy").addEventListener("click", () => { navigator.clipboard?.writeText(`Site: ${window.location.origin}/\nEmail: ${v.email}\nTemporary password: ${v.password}`); toast("Copied"); });
     } catch (err) { toast(err.message || "Couldn't create the login"); btn.disabled = false; }
   });
@@ -2756,7 +2778,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021735");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021754");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3157,7 +3179,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021735");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021754");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3251,7 +3273,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021735");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021754");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
