@@ -1462,7 +1462,7 @@ const DROP_KEY = k => { const s = String(k).toLowerCase().replace(/[^a-z0-9]/g, 
   return /phone|mobile|street|^address|addressline|^addr\d|^(ibe8201|ibe9356|ibe8642|ibe2834)$|^profile(income|networth|homemarket|homevalue|afford)|^(deceasedflag|prisonflag|profanityindicator|disputeindicator)$/.test(s); };
 function scrub(v, depth) {
   if (Array.isArray(v)) return v.map(x => scrub(x, depth + 1));
-  if (v && typeof v === 'object' && depth < 8) { const o = {}; for (const k in v) if (!DROP_KEY(k)) o[k] = scrub(v[k], depth + 1); return o; }
+  if (v && typeof v === 'object' && depth < 8) { const o = {}; for (const k in v) { const x = v[k]; if (DROP_KEY(k) || x == null || (typeof x === 'string' && !x.trim())) continue; o[k] = scrub(x, depth + 1); } return o; }
   return v;
 }
 function cleanObjs(objs) {

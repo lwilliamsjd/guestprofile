@@ -1,9 +1,9 @@
 // Every Guest Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Applicants CRM.
-import { supabase } from "./supabase-client.js?v=202612021826";
+import { supabase } from "./supabase-client.js?v=202612021918";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
-export const signOut = () => supabase.auth.signOut();
+export const signOut = () => { clearCache(); return supabase.auth.signOut(); };
 export async function getSession() {
   const { data } = await supabase.auth.getSession();
   return data.session;
@@ -27,24 +27,53 @@ const PAGE = 1000;
 
 // The rows of the latest finished import, as the dashboard reads them.
 // { missing: true } until the Guest Dashboard SQL has been run.
+// The list is cached in this browser (IndexedDB) under its import id, so after the first
+// load the page only asks the database which import is current. Cleared on sign out.
+const IDB = "grc-guest-dashboard", STORE = "lists";
+function idb() {
+  return new Promise((res) => {
+    try {
+      const rq = indexedDB.open(IDB, 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore(STORE);
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+async function cacheGet(key) {
+  const db = await idb(); if (!db) return null;
+  return new Promise((res) => {
+    try { const g = db.transaction(STORE).objectStore(STORE).get(key); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); }
+    catch (e) { res(null); }
+  });
+}
+export async function cachePut(key, objs) {
+  const db = await idb(); if (!db) return;
+  return new Promise((res) => {
+    try { const t = db.transaction(STORE, "readwrite"), st = t.objectStore(STORE); st.clear(); st.put(objs, key); t.oncomplete = t.onerror = t.onabort = () => res(); }
+    catch (e) { res(); }
+  });
+}
+export function clearCache() { try { indexedDB.deleteDatabase(IDB); } catch (e) {} }
+
 export async function loadRecords() {
   const { data: imps, error } = await supabase.from("dashboard_imports").select("*")
     .not("completed_at", "is", null).is("undone_at", null).order("completed_at", { ascending: false }).limit(1);
   if (error) { if (missing(error)) return { missing: true }; throw error; }
   const imp = (imps || [])[0];
-  if (!imp) return { objs: [], imp: null };
-  const { count, error: cErr } = await supabase.from("dashboard_records").select("id", { count: "exact", head: true }).eq("import_id", imp.id);
-  if (cErr) { if (missing(cErr)) return { missing: true }; throw cErr; }
-  const pages = Math.ceil((count || 0) / PAGE), out = new Array(pages);
-  for (let i = 0; i < pages; i += 6) {
-    await Promise.all(Array.from({ length: Math.min(6, pages - i) }, async (_, k) => {
-      const p = i + k;
-      const { data, error: e } = await supabase.from("dashboard_records").select("rec").eq("import_id", imp.id).order("id").range(p * PAGE, p * PAGE + PAGE - 1);
-      if (e) throw e;
-      out[p] = (data || []).map((r) => r.rec);
-    }));
-  }
-  return { objs: out.flat(), imp };
+  if (!imp) { clearCache(); return { objs: [], imp: null }; }
+  const key = String(imp.id), hit = await cacheGet(key);
+  if (Array.isArray(hit) && hit.length === imp.row_count) return { objs: hit, imp, cached: true };
+  // every page at once (Supabase sends at most 1000 rows per request)
+  const pages = Math.ceil((imp.row_count || 0) / PAGE);
+  const out = await Promise.all(Array.from({ length: pages }, async (_, p) => {
+    const { data, error: e } = await supabase.from("dashboard_records").select("rec").eq("import_id", imp.id).order("id").range(p * PAGE, p * PAGE + PAGE - 1);
+    if (e) throw e;
+    return (data || []).map((r) => r.rec);
+  }));
+  const objs = out.flat();
+  if (objs.length === imp.row_count) cachePut(key, objs);
+  return { objs, imp };
 }
 
 // Admins only: saves a cleaned export for everyone. The new rows go in first and the import is
@@ -72,5 +101,6 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
     throw new Error("The import didn't finish, so nothing changed: " + (e.message || e));
   }
   await supabase.from("dashboard_records").delete().neq("import_id", imp.id);
+  await cachePut(String(imp.id), rows);
   return imp;
 }
