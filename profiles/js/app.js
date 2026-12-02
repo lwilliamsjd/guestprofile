@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612021918";
+} from "./api.js?v=202612021927";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612021918";
-import { SUPABASE_URL } from "./config.js?v=202612021918";
+} from "./outputs.js?v=202612021927";
+import { SUPABASE_URL } from "./config.js?v=202612021927";
 
 const app = document.getElementById("app");
 
@@ -2778,7 +2778,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021918");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021927");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3048,6 +3048,16 @@ async function renderL3Import(seq) {
     } catch (e) { body.innerHTML = `<div class="banner error">Couldn't read that file: ${escapeHtml(e.message)}</div>`; }
   };
   main.querySelector("#l3-file").addEventListener("change", (e) => e.target.files[0] && readFile(e.target.files[0]));
+  // Level 3 people handed over by a Guest Dashboard import: same checks and Import button as a file.
+  let handoff = null;
+  try { handoff = JSON.parse(localStorage.getItem("grc-l3-handoff") || "null"); localStorage.removeItem("grc-l3-handoff"); } catch {}
+  if (handoff?.rows?.length) {
+    fileName = handoff.file || "Guest Dashboard"; result = null; lastBatch = null;
+    headers = ["Name", "Email", "Phone", "ZIP", "Date"];
+    sheet = handoff.rows.map((r) => [r.name || "", r.email || "", r.phone || "", r.zip || "", r.date || ""]);
+    map = { name: 0, email: 1, phone: 2, zip: 3, date: 4 };
+    analyze();
+  }
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) readFile(f); });
@@ -3179,7 +3189,7 @@ async function renderL3Import(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021918");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021927");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3273,7 +3283,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021918");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021927");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

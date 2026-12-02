@@ -1397,6 +1397,13 @@ function rowsToObjs(rows) {
   }
   return null;
 }
+// Everyone who reached Level 3 (My GR Ready to Buy), minus test and Toyota/agency people,
+// in the columns the Applicants CRM Level 3 import reads. Date = their first Level 3 day.
+function level3Handoff() {
+  return DATA.people.filter(p => p.first.L3 && !p.test && !p.internal && p.name).map(p => ({
+    name: p.name, email: p.em || '', phone: p.mob || p.ph || p.ph2 || '', zip: p.zip || '', date: p.first.L3.cd,
+  }));
+}
 async function onFilePicked(file) {
   if (!file || !GRC.isAdmin) return;
   try {
@@ -1404,6 +1411,9 @@ async function onFilePicked(file) {
     await new Promise(r => setTimeout(r, 40));
     const objs = await sheetsToObjs(await file.arrayBuffer(), file.name);
     if (!objs || !objs.length) throw new Error('No sheet in that file has CampaignName and Creation_Timestamp columns.');
+    // Level 3 people for Applicants CRM, read before the import strips phones
+    buildData(objs, { file: 'db' });
+    const l3 = level3Handoff();
     const C = cleanObjs(objs);
     if (!C.rows.length) throw new Error('No rows in that file had a readable Creation_Timestamp.');
     buildData(C.rows, { file: 'db' });
@@ -1415,6 +1425,10 @@ async function onFilePicked(file) {
     useSource({ objs: C.rows, imp }); resetFilters(); UI.modal = null; render();
     if (DATA.truncated) { toast(`Imported ${fmt0(DATA.recs.length)} records, but FileMaker found ${fmt0(DATA.truncated.of)}. This export stopped part way; re-run it.`); return; }
     toast(`Imported ${fmt0(DATA.recs.length)} records (${fmt0(DATA.people.length)} people).`);
+    if (l3.length && confirm(`Send the ${fmt0(l3.length)} Level 3 ${l3.length === 1 ? 'person' : 'people'} to Level 3 Data in Applicants CRM?\n\nThey go through the usual Level 3 import there: anyone already on file is matched by email or name and ZIP (not added twice), and name only matches wait for your review. Nothing is saved until you click Import on that page.`)) {
+      try { localStorage.setItem('grc-l3-handoff', JSON.stringify({ file: 'Guest Dashboard: ' + file.name, rows: l3 })); location.href = '../profiles/#/level3/import'; }
+      catch (e) { toast('Could not hand the list over: ' + (e.message || e)); }
+    }
   } catch (e) {
     UI.importing = false;
     toast(e && e.message ? e.message : 'That file could not be read.');
