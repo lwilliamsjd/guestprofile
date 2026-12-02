@@ -1,4 +1,4 @@
-import { GRGT_LOGO } from "./logo.js?v=202612021631";
+import { GRGT_LOGO } from "./logo.js?v=202612021634";
 // Outputs for an applicant:
 //  1) a plain text summary to paste into the other internal tool
 //  2) the two page Buyer Profile PDF (built as HTML, printed to PDF)
@@ -855,6 +855,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .pm li { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; font-size: 10px; }
 .pm i { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font: 800 10px Barlow; font-style: normal; }
 .pm .plus { background: #1f8a4c; } .pm .flag { background: #c9890a; }
+.asmt .pm { columns: 2; column-gap: 18px; } .asmt .pm { padding-top: 4px; } .asmt .pm li { break-inside: avoid; margin: 0 0 4px; }
 .boxes { display: flex; gap: 18px; margin: 4px 0 18px; }
 .boxes span { display: flex; align-items: center; gap: 7px; font: 700 13px "Barlow Condensed"; letter-spacing: .1em; }
 .boxes i { width: 17px; height: 17px; border: 1.5px solid #111; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; }
