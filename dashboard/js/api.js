@@ -1,6 +1,7 @@
 // Every Guest Dashboard database call. Reads only its own tables (dashboard_*) and the
-// signed in user's own login row; it shares no guest data with the CRM or Applicants CRM.
-import { supabase } from "./supabase-client.js?v=202612021927";
+// signed in user's own login row; it shares no guest data with the CRM or Applicants CRM, except the
+// Level 3 hand off list (level3_handoffs) that Applicants CRM → Level 3 Data reads.
+import { supabase } from "./supabase-client.js?v=202612032147";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
 export const signOut = () => { clearCache(); return supabase.auth.signOut(); };
@@ -103,4 +104,14 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
   await supabase.from("dashboard_records").delete().neq("import_id", imp.id);
   await cachePut(String(imp.id), rows);
   return imp;
+}
+
+// Saves this import's Level 3 list (the hand off to Applicants CRM) so the Level 3 review can be
+// reopened later by anyone with Guest Dashboard access. Returns its id, or null until the
+// "LEVEL 3 HAND OFF: SAVED FOR LATER REVIEW" SQL has been run.
+export async function saveLevel3Handoff(file_name, rows) {
+  const me = await getCurrentProfile();
+  const { data, error } = await supabase.from("level3_handoffs")
+    .insert({ file_name, rows, people: rows.length, created_by_name: me?.full_name || null }).select("id").single();
+  return error ? null : data?.id || null;
 }

@@ -1883,3 +1883,60 @@ create policy dash_read on dashboard_records for select using (public.has_dashbo
 create policy dash_write on dashboard_records for all using (public.is_admin()) with check (public.is_admin());
 revoke all on dashboard_records from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- LEVEL 3 HAND OFF: SAVED FOR LATER REVIEW
+-- Each Guest Dashboard import saves its Level 3 list here, so the Level 3
+-- import review (duplicates to merge) can be reopened later by anyone with
+-- Guest Dashboard access (admins included), not only by whoever imported.
+-- level3_handoffs: one row per Guest Dashboard import (name, email, phone,
+--   ZIP, first Level 3 date per person). done_at is set once nothing is
+--   left to review.
+-- level3_decisions: the Same person / Different person choices made in
+--   review, so a reopened list doesn't ask again. Removed if that import is
+--   undone. Matching and merging are unchanged.
+-- Safe to run more than once.
+-- ============================================================
+create table if not exists level3_handoffs (
+  id uuid primary key default gen_random_uuid(),
+  file_name text,
+  rows jsonb not null default '[]'::jsonb,
+  people integer not null default 0,
+  created_by uuid references auth.users(id) default auth.uid(),
+  created_by_name text,
+  created_at timestamptz not null default now(),
+  done_at timestamptz,
+  done_by_name text,
+  done_batch uuid
+);
+create index if not exists level3_handoffs_created_idx on level3_handoffs (created_at desc);
+
+create table if not exists level3_decisions (
+  key text primary key,
+  choice text not null check (choice in ('same','new')),
+  handoff_id uuid references level3_handoffs(id) on delete cascade,
+  import_batch uuid,
+  decided_by uuid references auth.users(id) default auth.uid(),
+  decided_by_name text,
+  decided_at timestamptz not null default now()
+);
+create index if not exists level3_decisions_batch_idx on level3_decisions (import_batch);
+
+alter table level3_handoffs enable row level security;
+alter table level3_decisions enable row level security;
+do $$
+declare t text;
+begin
+  foreach t in array array['level3_handoffs','level3_decisions'] loop
+    execute format('drop policy if exists l3h_read on public.%I', t);
+    execute format('drop policy if exists l3h_insert on public.%I', t);
+    execute format('drop policy if exists l3h_update on public.%I', t);
+    execute format('drop policy if exists l3h_delete on public.%I', t);
+    execute format('create policy l3h_read on public.%I for select to authenticated using (public.has_dashboard_access())', t);
+    execute format('create policy l3h_insert on public.%I for insert to authenticated with check (public.has_dashboard_access())', t);
+    execute format('create policy l3h_update on public.%I for update to authenticated using (public.has_dashboard_access()) with check (public.has_dashboard_access())', t);
+    execute format('create policy l3h_delete on public.%I for delete to authenticated using (public.has_dashboard_access())', t);
+  end loop;
+end $$;
+revoke all on level3_handoffs, level3_decisions from anon;
+notify pgrst, 'reload schema';

@@ -1425,8 +1425,10 @@ async function onFilePicked(file) {
     useSource({ objs: C.rows, imp }); resetFilters(); UI.modal = null; render();
     if (DATA.truncated) { toast(`Imported ${fmt0(DATA.recs.length)} records, but FileMaker found ${fmt0(DATA.truncated.of)}. This export stopped part way; re-run it.`); return; }
     toast(`Imported ${fmt0(DATA.recs.length)} records (${fmt0(DATA.people.length)} people).`);
-    if (l3.length && confirm(`Send the ${fmt0(l3.length)} Level 3 ${l3.length === 1 ? 'person' : 'people'} to Level 3 Data in Applicants CRM?\n\nThey go through the usual Level 3 import there: anyone already on file is matched by email or name and ZIP (not added twice), and name only matches wait for your review. Nothing is saved until you click Import on that page.`)) {
-      try { localStorage.setItem('grc-l3-handoff', JSON.stringify({ file: 'Guest Dashboard: ' + file.name, rows: l3 })); location.href = '../profiles/#/level3/import'; }
+    // saved so the Level 3 review can be reopened later from Level 3 Data, by this admin or another
+    const l3Id = l3.length ? await GRC.api.saveLevel3Handoff('Guest Dashboard: ' + file.name, l3).catch(() => null) : null;
+    if (l3.length && confirm(`Send the ${fmt0(l3.length)} Level 3 ${l3.length === 1 ? 'person' : 'people'} to Level 3 Data in Applicants CRM?\n\nThey go through the usual Level 3 import there: anyone already on file is matched by email or name and ZIP (not added twice), and name only matches wait for your review. Nothing is saved until you click Import on that page.${l3Id ? '\n\nIf you skip this or leave review choices for later, anyone with Guest Dashboard access can reopen it from Level 3 Data.' : ''}`)) {
+      try { localStorage.setItem('grc-l3-handoff', JSON.stringify({ id: l3Id, file: 'Guest Dashboard: ' + file.name, rows: l3 })); location.href = '../profiles/#/level3/import'; }
       catch (e) { toast('Could not hand the list over: ' + (e.message || e)); }
     }
   } catch (e) {

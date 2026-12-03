@@ -5,16 +5,16 @@ import {
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
-  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
+  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612021927";
+} from "./api.js?v=202612032147";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612021927";
-import { SUPABASE_URL } from "./config.js?v=202612021927";
+} from "./outputs.js?v=202612032147";
+import { SUPABASE_URL } from "./config.js?v=202612032147";
 
 const app = document.getElementById("app");
 
@@ -299,7 +299,7 @@ function parseRoute() {
   if (parts[0] === "analytics") return { name: "analytics" };
   if (parts[0] === "inquiries" && parts[1]) return { name: "inquiry", id: parts[1] === "new" ? null : parts[1], src: "direct" };
   if (parts[0] === "inquiries") return { name: "inquiries", src: "direct" };
-  if (parts[0] === "level3" && parts[1] === "import") return { name: "l3import" };
+  if (parts[0] === "level3" && parts[1] === "import") return { name: "l3import", pending: parts[2] === "pending" };
   if (parts[0] === "level3" && parts[1]) return { name: "inquiry", id: parts[1] === "new" ? null : parts[1], src: "website" };
   if (parts[0] === "level3") return { name: "inquiries", src: "website" };
   return { name: "list" };
@@ -350,7 +350,7 @@ async function render() {
   if (route.name === "account") return renderAccount(seq);
   if (route.name === "analytics") return renderAnalytics(seq);
   if (route.name === "inquiries") return renderInquiries(seq, route.src);
-  if (route.name === "l3import") return renderL3Import(seq);
+  if (route.name === "l3import") return renderL3Import(seq, route.pending);
   if (route.name === "inquiry") return renderInquiryForm(route, seq);
 }
 
@@ -2382,6 +2382,7 @@ async function renderInquiries(seq, src = "direct") {
   try { [all, everyone, notes, seen, impLog] = await Promise.all([listInquiries({ source: src }), listInquiryKeys(), listInquiryNotes(), getInquirySeen(currentProfile.id), src === "website" ? latestImportLog() : null]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
   all = all.filter((r) => srcOf(r) === src);
   const lastImp = src === "website" ? importFromLog(impLog, all) : null;
+  const openHandoff = src === "website" && canReviewL3() ? await latestLevel3Handoff().then((h) => (h && !h.done_at ? h : null)).catch(() => null) : null;
   const mgMap = new Map();
   (await meisterGuestMatches(all.map((r) => r.name)).catch(() => [])).forEach((m) => { const k = m.name_key; if (!mgMap.has(k)) mgMap.set(k, []); mgMap.get(k).push(m); });
   const mgOf = (r) => mgMap.get(guestMatchKey(r.name));
@@ -2437,6 +2438,7 @@ async function renderInquiries(seq, src = "direct") {
         <div class="page-actions">
           <button class="btn" id="inq-export">${I.excel}Export Excel</button>
           ${src === "website" && canUndoImport(lastImp) ? `<button class="btn" id="l3-undo" title="Remove everything the most recent import added">${I.undo}Undo last import</button>` : ""}
+          ${openHandoff ? `<a href="#/level3/import/pending" class="btn" title="${escapeHtml(handoffLabel(openHandoff))}: reopen its review and merges">${I.merge}Review Guest Dashboard list</a>` : ""}
           ${src === "website" ? `<a href="#/level3/new" class="btn">${I.plus}Add one</a><a href="#/level3/import" class="btn btn-primary">${I.upload}Import Excel</a>` : `<a href="#/inquiries/new" class="btn btn-primary">${I.plus}New Inquiry</a>`}
         </div>
       </div>
@@ -2778,7 +2780,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021927");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612032147");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3003,6 +3005,11 @@ function latestImport(rows) {
   const mine = tagged.filter((r) => r.import_batch === top.import_batch);
   return { batch: top.import_batch, at: top.imported_at || top.created_at, file: top.import_file, by: top.created_by_name, byId: top.created_by, rows: mine };
 }
+// Guest Dashboard hands its Level 3 list over after each import; it is saved so the review can be reopened.
+const canReviewL3 = () => currentProfile?.is_admin === true || currentProfile?.dashboard_access === true;
+const handoffLabel = (h) => `Guest Dashboard list sent ${new Date(h.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${h.created_by_name ? ` by ${h.created_by_name}` : ""}`;
+// Who a review choice is about: their email, or name + ZIP + phone when there's no email
+const l3Key = (r) => (r.email ? `e:${r.email}` : `n:${r.key}|${r.zip || ""}|${normPhone(r.phone) || ""}`);
 const canUndoImport = (imp) => imp && (imp.rows.length || imp.marked) && (currentProfile?.is_admin || imp.byId === currentProfile?.id);
 async function undoImportFlow(imp, notes = []) {
   const moved = imp.rows.filter((r) => r.status === "Moved").length, gone = imp.rows.length - moved;
@@ -3014,26 +3021,29 @@ async function undoImportFlow(imp, notes = []) {
     + (moved ? `\n\n${moved} already moved to a profile will be kept.` : "");
   if (!confirm(msg)) return false;
   const res = await undoInquiryImport(imp.batch);
+  await forgetLevel3Batch(imp.batch).catch(() => {});
   toast(`Import undone: ${res.deleted} removed${res.unmarked ? `, GIH 3 taken off ${res.unmarked}` : ""}${res.kept ? `, ${res.kept} kept (moved to profiles)` : ""}`);
   return true;
 }
 
-async function renderL3Import(seq) {
+async function renderL3Import(seq, pending = false) {
   shell("level3", "");
   if (seq !== renderSeq) return;
   const main = document.getElementById("main");
   let sheet = null, headers = [], map = {}, fileName = "", result = null, plan = null, lastBatch = null;
+  let handoffId = null, decided = new Map(); // a saved Guest Dashboard list, and the review choices already made on it
 
   main.innerHTML = `
     <a href="#/level3" class="back-link">${I.back}Level 3 Data</a>
     <div class="page-header"><div><h1>Import Level 3 Data</h1><p class="muted">Drop in the daily website export (.xlsx or .csv). New guests come in as GIH Level 3, and anyone already on file is marked Level 3 instead of being added twice. Nothing is saved until you click Import.</p></div></div>
+    <div id="l3-pending"></div>
     <label class="l3-drop" id="l3-drop">${I.upload}<span><b>Choose the export file</b> or drag it here</span><input type="file" id="l3-file" accept=".xlsx,.xls,.csv" hidden></label>
     <div id="l3-body"></div>`;
   const body = main.querySelector("#l3-body"), drop = main.querySelector("#l3-drop");
 
   const readFile = async (file) => {
     if (!window.XLSX) return alert("Excel library didn't load. Check your connection and try again.");
-    fileName = file.name; result = null; lastBatch = null;
+    fileName = file.name; result = null; lastBatch = null; handoffId = null; main.querySelector("#l3-pending").innerHTML = "";
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
       const ws = wb.Sheets[wb.SheetNames[0]];
@@ -3051,12 +3061,28 @@ async function renderL3Import(seq) {
   // Level 3 people handed over by a Guest Dashboard import: same checks and Import button as a file.
   let handoff = null;
   try { handoff = JSON.parse(localStorage.getItem("grc-l3-handoff") || "null"); localStorage.removeItem("grc-l3-handoff"); } catch {}
-  if (handoff?.rows?.length) {
-    fileName = handoff.file || "Guest Dashboard"; result = null; lastBatch = null;
+  const useHandoff = (h) => {
+    fileName = h.file || h.file_name || "Guest Dashboard"; result = null; lastBatch = null; handoffId = h.id || null;
     headers = ["Name", "Email", "Phone", "ZIP", "Date"];
-    sheet = handoff.rows.map((r) => [r.name || "", r.email || "", r.phone || "", r.zip || "", r.date || ""]);
+    sheet = h.rows.map((r) => [r.name || "", r.email || "", r.phone || "", r.zip || "", r.date || ""]);
     map = { name: 0, email: 1, phone: 2, zip: 3, date: 4 };
     analyze();
+  };
+  if (handoff?.rows?.length) useHandoff(handoff);
+  else if (pending) {
+    body.innerHTML = `<div class="loading">Opening the latest Guest Dashboard list…</div>`;
+    let h = null;
+    try { h = await latestLevel3Handoff(true); } catch (e) { body.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
+    if (seq !== renderSeq) return;
+    if (h?.rows?.length) {
+      main.querySelector("#l3-pending").innerHTML = `<div class="banner l3-pending-banner">${I.merge}<span><b>${escapeHtml(handoffLabel(h))}</b> (${h.people.toLocaleString()} Level 3 people). Anyone already imported is skipped below; choices made in an earlier review are kept.${h.done_at ? ` Finished ${fmtDate(h.done_at)}${h.done_by_name ? ` by ${escapeHtml(h.done_by_name)}` : ""}.` : ""}</span></div>`;
+      useHandoff(h);
+    } else body.innerHTML = `<div class="banner">No saved Guest Dashboard list yet. ${canReviewL3() ? "" : "Only admins and Guest Dashboard users can open it."}</div>`;
+  } else if (canReviewL3()) {
+    latestLevel3Handoff().then((h) => {
+      if (!h || h.done_at || seq !== renderSeq || sheet) return;
+      main.querySelector("#l3-pending").innerHTML = `<div class="banner l3-pending-banner">${I.merge}<span><b>${escapeHtml(handoffLabel(h))}</b> still has people to review.</span><span class="inq-moved-actions"><a class="btn btn-sm btn-primary" href="#/level3/import/pending">Reopen review</a></span></div>`;
+    }).catch(() => {});
   }
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
@@ -3072,6 +3098,7 @@ async function renderL3Import(seq) {
       return { line: i + 1, name, key: normName(name), email: normEmail(cell(r, "email")), phone: fmtPhone(cell(r, "phone")), zip: l3Zip(cell(r, "zip")), received_on: l3Date(cell(r, "date")) || todayISO() };
     });
     let cand;
+    if (handoffId) decided = new Map((await level3Decisions().catch(() => [])).map((d) => [d.key, d]));
     try { cand = await level3Candidates([...new Set(rows.map((r) => r.email).filter(Boolean))], [...new Set(rows.map((r) => r.name).filter(Boolean))], [...new Set(rows.map((r) => r.phone).filter(Boolean))]); }
     catch (e) { body.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
     const z5 = (z) => l3Zip(z);
@@ -3090,7 +3117,7 @@ async function renderL3Import(seq) {
       ].filter((f) => f.fields.length);
     };
     const seenEmail = new Map(), seenStrong = new Map(), seenName = new Map();
-    plan = { add: [], auto: [], have: [], review: [], skip: [], bad: [] };
+    plan = { add: [], auto: [], have: [], review: [], skip: [], bad: [], decided: [] };
     for (const r of rows) {
       if (!r.name) { r.why = ["No name in this row"]; plan.bad.push(r); continue; }
       // repeats inside the file itself
@@ -3118,6 +3145,8 @@ async function renderL3Import(seq) {
         ...pInq.map((q) => `Same phone · ${inqDesc(q)}`)];
       if (seenName.has(r.key)) why.push(`Same name as row ${seenName.get(r.key)} in this file`);
       seenName.set(r.key, r.line);
+      const d = handoffId && why.length ? decided.get(l3Key(r)) : null;
+      if (d) { r.why = [`Decided in an earlier review${d.decided_by_name ? ` by ${escapeHtml(d.decided_by_name)}` : ""} (${fmtDate(d.decided_at)}): ${d.choice === "same" ? "same person" : "different person"}`, ...why]; plan.decided.push(r); continue; }
       if (why.length) {
         r.why = why; r.choice = "";
         r.markInq = [...nInq, ...pInq].filter((q) => srcOf(q) === "direct" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
@@ -3126,6 +3155,8 @@ async function renderL3Import(seq) {
         plan.review.push(r);
       } else { r.why = []; r.pick = true; plan.add.push(r); }
     }
+    // a saved list with nothing left to add, mark or review is finished
+    if (handoffId && !plan.add.length && !plan.auto.length && !plan.review.length) finishLevel3Handoff(handoffId, null, currentProfile).catch(() => {});
     draw();
   }
 
@@ -3145,7 +3176,8 @@ async function renderL3Import(seq) {
         <button type="button" class="l3-ch ${r.choice === "new" ? "on new" : ""}" data-line="${r.line}" data-ch="new">Different person: add new</button>`}</td>${cells(r)}${why(r)}</tr>`;
     };
     const plain = (list, last = "Why") => `<div class="table-wrap"><table class="crm-table l3-table">${head("", last)}<tbody>${list.map((r) => `<tr>${cells(r)}${why(r)}</tr>`).join("")}</tbody></table></div>`;
-    const nAdd = willAdd(), nMark = willMark(), undecided = plan.review.filter((r) => !r.choice).length;
+    const nAdd = willAdd(), nMark = willMark(), undecided = plan.review.filter((r) => !r.choice).length, nSkipped = plan.have.length + plan.skip.length + plan.decided.length;
+    const nChoices = handoffId ? plan.review.filter((r) => r.choice).length : 0;
     body.innerHTML = `
       <div class="l3-file-line">${I.doc}<b>${escapeHtml(fileName)}</b><span class="muted">${sheet.length.toLocaleString()} rows</span></div>
       <div class="l3-map"><span class="muted">Columns:</span>${(map.name != null || map.first == null ? ["name"] : ["first", "last"]).concat(["email", "phone", "zip", "date"]).map((k) => `<label>${L3_FIELDS.find((f) => f[0] === k)[1]}${opt(k)}</label>`).join("")}</div>
@@ -3154,16 +3186,17 @@ async function renderL3Import(seq) {
         <div class="l3-tile add"><b>${plan.add.length}</b><span>New</span></div>
         <div class="l3-tile auto"><b>${plan.auto.length}</b><span>Already on file: will be marked GIH 3</span></div>
         <div class="l3-tile review"><b>${plan.review.length}</b><span>Need your review${undecided && plan.review.length ? ` (${undecided} undecided)` : ""}</span></div>
-        <div class="l3-tile skip"><b>${plan.have.length + plan.skip.length}</b><span>Already Level 3 or repeated, skipped</span></div>
+        <div class="l3-tile skip"><b>${nSkipped}</b><span>Already Level 3${plan.decided.length ? ", decided earlier" : ""} or repeated, skipped</span></div>
         ${plan.bad.length ? `<div class="l3-tile bad"><b>${plan.bad.length}</b><span>Can't import (no name)</span></div>` : ""}
       </div>
-      ${result ? `<div class="banner inq-moved-banner">${I.check}<span><b>${result.added} ${result.added === 1 ? "guest" : "guests"} added to Level 3 Data, ${result.marked} existing ${result.marked === 1 ? "record" : "records"} marked GIH 3${result.filled ? `, missing contact info filled on ${result.filled}` : ""}.</b> ${result.skipped} skipped${result.undecided ? `, ${result.undecided} left undecided` : ""}.</span><span class="inq-moved-actions"><button class="btn btn-sm" id="l3-undo-now">${I.undo}Undo this import</button><button class="btn btn-sm" id="l3-report">${I.excel}Download report</button><a class="btn btn-sm btn-primary" href="#/level3">Open Level 3 Data</a></span></div>`
-        : `<div class="l3-actions"><button class="btn btn-primary" id="l3-go" ${nAdd || nMark ? "" : "disabled"}>${I.upload}Import: add ${nAdd}, mark ${nMark}</button><button class="btn" id="l3-report">${I.excel}Download report</button>${undecided ? `<span class="muted">${undecided} in review ${undecided === 1 ? "has" : "have"} no choice yet and will be left out.</span>` : ""}</div>`}
+      ${result ? `<div class="banner inq-moved-banner">${I.check}<span><b>${result.added} ${result.added === 1 ? "guest" : "guests"} added to Level 3 Data, ${result.marked} existing ${result.marked === 1 ? "record" : "records"} marked GIH 3${result.filled ? `, missing contact info filled on ${result.filled}` : ""}.</b> ${result.skipped} skipped${result.undecided ? `, ${result.undecided} left undecided${handoffId ? ": they stay saved, so you or a teammate can finish them later with Review Guest Dashboard list on Level 3 Data" : ""}` : ""}.</span><span class="inq-moved-actions">${lastBatch ? `<button class="btn btn-sm" id="l3-undo-now">${I.undo}Undo this import</button>` : ""}<button class="btn btn-sm" id="l3-report">${I.excel}Download report</button><a class="btn btn-sm btn-primary" href="#/level3">Open Level 3 Data</a></span></div>`
+        : `<div class="l3-actions"><button class="btn btn-primary" id="l3-go" ${nAdd || nMark || nChoices ? "" : "disabled"}>${I.upload}${nAdd || nMark || !nChoices ? `Import: add ${nAdd}, mark ${nMark}` : `Save ${nChoices} ${nChoices === 1 ? "choice" : "choices"}`}</button><button class="btn" id="l3-report">${I.excel}Download report</button>${undecided ? `<span class="muted">${undecided} in review ${undecided === 1 ? "has" : "have"} no choice yet and will be left out${handoffId ? " for now (they stay saved for later)" : ""}.</span>` : ""}</div>`}
       ${plan.review.length ? `<div class="sec-kicker inq-kicker">Need your review <span class="muted">Same name (or phone) but not the same email or ZIP. Pick one for each.</span></div>
         <div class="table-wrap"><table class="crm-table l3-table">${head("Your call", "Matches")}<tbody>${plan.review.map(reviewRow).join("")}</tbody></table></div>` : ""}
       ${plan.auto.length ? `<div class="sec-kicker inq-kicker">Updated automatically <span class="muted">Same email, or same name and ZIP, as someone already on file. Not added again; marked GIH Level 3 instead.</span></div><div class="l3-auto">${plain(plan.auto, "Matched")}</div>` : ""}
       ${plan.add.length ? `<div class="sec-kicker inq-kicker">New <span class="muted">Not on file anywhere. Uncheck any you don't want.</span></div>
         <div class="table-wrap"><table class="crm-table l3-table">${head("", "")}<tbody>${plan.add.map((r) => `<tr>${cells(r)}<td>${r.added ? `<span class="pill pill-complete">Added</span>` : `<label class="l3-keep"><input type="checkbox" data-line="${r.line}" ${r.pick ? "checked" : ""} ${result ? "disabled" : ""}> Add</label>`}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${plan.decided.length ? `<details class="l3-more"><summary class="sec-kicker inq-kicker">Decided in an earlier review (${plan.decided.length})</summary>${plain(plan.decided)}</details>` : ""}
       ${plan.have.length + plan.skip.length ? `<details class="l3-more"><summary class="sec-kicker inq-kicker">Skipped: already Level 3 or repeated in the file (${plan.have.length + plan.skip.length})</summary>${plain([...plan.have, ...plan.skip])}</details>` : ""}
       ${plan.bad.length ? `<details class="l3-more"><summary class="sec-kicker inq-kicker">Can't import (${plan.bad.length})</summary>${plain(plan.bad)}</details>` : ""}`;
     body.querySelectorAll("[data-map]").forEach((sel) => sel.addEventListener("change", () => { const k = sel.dataset.map; if (sel.value === "") delete map[k]; else map[k] = Number(sel.value); if (k === "name" && sel.value !== "") { delete map.first; delete map.last; } result = null; analyze(); }));
@@ -3185,11 +3218,13 @@ async function renderL3Import(seq) {
     const go = body.querySelector("#l3-go");
     const adds = [...plan.add.filter((r) => r.pick), ...plan.review.filter((r) => r.choice === "new")];
     const marks = [...plan.auto, ...plan.review.filter((r) => r.choice === "same")];
-    if (!adds.length && !marks.some((r) => r.markInq.length || r.markGuest.length)) return;
+    const chosen = handoffId ? plan.review.filter((r) => r.choice) : [];
+    const changes = adds.length || marks.some((r) => r.markInq.length || r.markGuest.length);
+    if (!changes && !chosen.length) return;
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612021927");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612032147");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3206,13 +3241,22 @@ async function renderL3Import(seq) {
       adds.forEach((r) => (r.added = true));
       const inqIds = [...new Set(marks.flatMap((r) => r.markInq || []))], guestIds = [...new Set(marks.flatMap((r) => r.markGuest || []))];
       const seenFill = new Set(), fill = marks.flatMap((r) => r.fill || []).filter((f) => !seenFill.has(f.kind + f.id) && seenFill.add(f.kind + f.id)).map(({ fields, ...f }) => f);
-      const m = await level3Mark(batch, inqIds, guestIds, fill);
+      const m = changes ? await level3Mark(batch, inqIds, guestIds, fill) : null;
       marks.forEach((r) => (r.marked = true));
       const markedN = (m?.inquiries || 0) + (m?.guests || 0);
-      const skipped = plan.have.length + plan.skip.length + plan.bad.length + plan.review.filter((r) => r.choice === "same" && !(r.markInq.length || r.markGuest.length)).length;
-      await logInquiryImport({ id: batch, file_name: fileName.slice(0, 200), imported_at: importedAt, imported_by_name: currentProfile.full_name, added: saved.length, marked: markedN, skipped }).catch(() => {});
-      lastBatch = { batch, at: importedAt, file: fileName, by: currentProfile.full_name, byId: currentProfile.id, rows: saved, marked: markedN };
-      result = { added: saved.length, marked: markedN, filled: m?.filled || 0, skipped, undecided: plan.review.filter((r) => !r.choice).length };
+      const skipped = plan.have.length + plan.skip.length + plan.decided.length + plan.bad.length + plan.review.filter((r) => r.choice === "same" && !(r.markInq.length || r.markGuest.length)).length;
+      const undecided = plan.review.filter((r) => !r.choice).length;
+      if (changes) {
+        await logInquiryImport({ id: batch, file_name: fileName.slice(0, 200), imported_at: importedAt, imported_by_name: currentProfile.full_name, added: saved.length, marked: markedN, skipped }).catch(() => {});
+        lastBatch = { batch, at: importedAt, file: fileName, by: currentProfile.full_name, byId: currentProfile.id, rows: saved, marked: markedN };
+      }
+      if (handoffId) {
+        // remember the review choices so a reopened list doesn't ask again
+        const keep = chosen.map((r) => ({ key: l3Key(r), choice: r.choice, handoff_id: handoffId, import_batch: changes ? batch : null, decided_by_name: currentProfile.full_name, decided_at: importedAt }));
+        try { await saveLevel3Decisions([...new Map(keep.map((k) => [k.key, k])).values()]); if (!undecided) await finishLevel3Handoff(handoffId, changes ? batch : null, currentProfile); }
+        catch (e) { toast("Imported, but the review choices couldn't be saved for later: " + e.message); }
+      }
+      result = { added: saved.length, marked: markedN, filled: m?.filled || 0, skipped, undecided };
       toast(`Imported: ${saved.length} added, ${markedN} marked GIH 3`);
       draw();
     } catch (e) {
@@ -3232,6 +3276,7 @@ async function renderL3Import(seq) {
       ...plan.review.map((r) => row(r, r.choice === "same" ? (r.markInq.length || r.markGuest.length ? `${done ? "Marked" : "Will mark"} GIH 3 after review (same person)` : "Same person, skipped") : r.choice === "new" ? `${done ? "Added" : "Will add"} after review (different person)` : "Review: no choice, not added")),
       ...plan.add.map((r) => row(r, r.pick ? (done ? "Added" : "New: will be added") : "New: unchecked, not added")),
       ...plan.have.map((r) => row(r, "Skipped: already Level 3 on file")),
+      ...plan.decided.map((r) => row(r, "Skipped: decided in an earlier review")),
       ...plan.skip.map((r) => row(r, "Skipped: repeated in this file")),
       ...plan.bad.map((r) => row(r, "Can't import")),
     ];
@@ -3283,7 +3328,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612021927");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612032147");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

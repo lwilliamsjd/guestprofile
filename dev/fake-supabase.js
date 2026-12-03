@@ -42,7 +42,7 @@ class Q {
     const withJoin = (r) => { const o = { ...r }; for (const j of joins) { if (j === "meisters") o.meisters = (d.meisters || []).find((m) => m.id === r.meister_id) || null; } return o; };
     if (this.op === "insert") {
       const arr = (Array.isArray(this.v) ? this.v : [this.v]).map((v) => ({ id: uid(), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...(this.t === "inquiries" ? { status: "Open" } : {}), ...v }));
-      if (this.ups) for (const r of arr) { const k = r.user_id ? "user_id" : r.applicant_id && this.t === "applicant_photos" ? "applicant_id" : "id"; const i = rows.findIndex((x) => x[k] === r[k]); if (i >= 0) rows.splice(i, 1); }
+      if (this.ups) for (const r of arr) { const k = this.t === "level3_decisions" ? "key" : r.user_id ? "user_id" : r.applicant_id && this.t === "applicant_photos" ? "applicant_id" : "id"; const i = rows.findIndex((x) => x[k] === r[k]); if (i >= 0) rows.splice(i, 1); }
       rows.push(...arr);
       if (this.t === "inquiry_imports") for (const r of arr) { r.imported_by ||= U; r.undone_at ??= null; }
       if (this.t === "inquiries") { d.notifications ||= []; for (const r of arr) if (r.notify_team) for (const pr of (d.profiles || [])) if (pr.id !== r.created_by) d.notifications.push({ id: uid(), user_id: pr.id, actor_name: r.created_by_name, kind: "inquiry", inquiry_id: r.id, meister_id: null, message: `${r.created_by_name || "Someone"} added a new inquiry: ${r.name}${r.vip ? " (VIP)" : ""}`, read_at: null, created_at: new Date().toISOString() }); }

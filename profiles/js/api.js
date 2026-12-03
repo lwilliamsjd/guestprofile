@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612021927";
+import { supabase } from "./supabase-client.js?v=202612032147";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -470,4 +470,34 @@ export async function getInquirySeen(userId) {
 }
 export async function markInquiriesSeen(userId) {
   await supabase.from("inquiry_seen").upsert({ user_id: userId, seen_at: new Date().toISOString() });
+}
+
+// ----- Level 3 hand off from Guest Dashboard, saved so its review can be reopened later -----
+// (Admins and Guest Dashboard users only. Until the "LEVEL 3 HAND OFF: SAVED FOR LATER REVIEW"
+// SQL is run these return nothing and the page works as before.)
+const l3Missing = (e) => /level3_(handoffs|decisions)|schema cache|does not exist/i.test(e?.message || "");
+export async function latestLevel3Handoff(withRows = false) {
+  const { data, error } = await supabase.from("level3_handoffs")
+    .select(withRows ? "*" : "id, file_name, people, created_by_name, created_at, done_at, done_by_name")
+    .order("created_at", { ascending: false }).limit(1);
+  if (error) { if (l3Missing(error)) return null; throw error; }
+  return data?.[0] || null;
+}
+export async function level3Decisions() {
+  try { return await fetchAll(() => supabase.from("level3_decisions").select("*").order("key")); }
+  catch (e) { if (l3Missing(e)) return []; throw e; }
+}
+export async function saveLevel3Decisions(rows) {
+  if (!rows.length) return;
+  const { error } = await supabase.from("level3_decisions").upsert(rows, { onConflict: "key" });
+  if (error) throw error;
+}
+export async function finishLevel3Handoff(id, batch, profile) {
+  const { error } = await supabase.from("level3_handoffs").update({ done_at: new Date().toISOString(), done_by_name: profile?.full_name || null, done_batch: batch || null }).eq("id", id);
+  if (error) throw error;
+}
+// After an import is undone: forget its review choices and reopen the list it finished.
+export async function forgetLevel3Batch(batch) {
+  await supabase.from("level3_decisions").delete().eq("import_batch", batch);
+  await supabase.from("level3_handoffs").update({ done_at: null, done_by_name: null, done_batch: null }).eq("done_batch", batch);
 }
