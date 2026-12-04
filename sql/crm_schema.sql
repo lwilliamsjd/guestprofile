@@ -2051,3 +2051,13 @@ begin
 end $$;
 revoke execute on function public.pipeline_gih_levels() from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- INQUIRY TAGS: LFA OWNER AND ME LIST (Dec 2026, Rob)
+-- Two tags on Inquiries and Level 3 Data entries, shown in the VIP area of the form, on the
+-- list, in the Excel export and on the Pipeline: LFA Owner, and ME List (people on the Lexus
+-- marketing lead's list). Independent of VIP. Safe to run more than once.
+-- ============================================================
+alter table inquiries add column if not exists lfa_owner boolean not null default false;
+alter table inquiries add column if not exists me_list boolean not null default false;
+notify pgrst, 'reload schema';

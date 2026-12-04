@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041536";
+import { supabase } from "./supabase-client.js?v=202612041545";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -288,7 +288,8 @@ export async function lastExportAt() {
 
 // ---------- inquiries (guests who reach out to us directly, not through a dealer) ----------
 const NO_INQ = "The Inquiries list needs its database update. Run the INQUIRIES block of sql/schema.sql in Supabase first.";
-const inqErr = (error) => (/inquiries/.test(error.message || "") && /exist|schema cache|relation/i.test(error.message || "") ? new Error(NO_INQ) : error);
+const inqErr = (error) => (/lfa_owner|me_list/.test(error.message || "") ? new Error("Run the INQUIRY TAGS SQL in Supabase first to save LFA Owner and ME List.")
+  : /inquiries/.test(error.message || "") && /exist|schema cache|relation/i.test(error.message || "") ? new Error(NO_INQ) : error);
 // Many at once (the Level 3 Data import). Rows go in chunks so a big file doesn't time out.
 export async function createInquiries(rows, profile) {
   const out = [];

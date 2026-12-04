@@ -911,3 +911,15 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .pl-table .gl { display: inline-flex; gap: 3px; vertical-align: middle; }
 .pl-table .gl i { font-style: normal; width: 17px; height: 17px; border-radius: 4px; border: 1px solid var(--border-strong); color: var(--grey-dim); font-size: 10px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .pl-table .gl i.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* ---------- Inquiry tags: LFA Owner and ME List (always shown, VIP or not) ---------- */
+.inq-tags-row { display: grid; grid-template-columns: 200px 200px; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--border); }
+.inq-form .inq-tags-row .form-field { margin-bottom: 0; }
+.inq-lfa { color: var(--red); border-color: var(--red); background: rgba(224,38,63,.1); }
+.inq-me { color: var(--blue); border-color: var(--blue); background: rgba(77,139,255,.1); }
+.inq-check-lfa.on { border-color: var(--red); background: rgba(224,38,63,.12); }
+.inq-check-lfa.on .tc-box { background: var(--red); border-color: var(--red); }
+.inq-check-me.on { border-color: var(--blue); background: rgba(77,139,255,.12); }
+.inq-check-me.on .tc-box { background: var(--blue); border-color: var(--blue); }
+.pl-table .tg.me { color: var(--blue); border-color: currentColor; }
+@media (max-width: 480px) { .inq-tags-row { grid-template-columns: 1fr; } }

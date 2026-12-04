@@ -8,14 +8,14 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612041536";
+} from "./api.js?v=202612041545";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612041536";
-import { SUPABASE_URL } from "./config.js?v=202612041536";
+} from "./outputs.js?v=202612041545";
+import { SUPABASE_URL } from "./config.js?v=202612041545";
 
 const app = document.getElementById("app");
 
@@ -2378,6 +2378,8 @@ function mergedLine(links) {
 }
 const isL3 = (r) => Array.isArray(r.gih_levels) && r.gih_levels.includes(3);
 const gihText = (l) => (Array.isArray(l) && l.length ? `GIH ${[...l].sort().join(" · ")}` : "");
+// LFA Owner / ME List tags: shown whether or not the guest is a VIP
+const tagBadges = (r) => `${r.lfa_owner ? `<span class="pill inq-lfa">LFA Owner</span>` : ""}${r.me_list ? `<span class="pill inq-me" title="On the ME List (Lexus marketing)">ME List</span>` : ""}`;
 const vipBadges = (r) => (r.vip ? `<span class="pill pill-vip inq-vip">${I.star}VIP</span>${r.ag_approved ? `<span class="pill inq-ag">${I.check}AG Approved</span>` : ""}${r.do_not_contact ? `<span class="pill inq-dnc">${I.ban}Do Not Contact</span>` : ""}` : "");
 
 async function renderInquiries(seq, src = "direct") {
@@ -2422,6 +2424,8 @@ async function renderInquiries(seq, src = "direct") {
     let base = st.view === "moved" ? moved : st.view === "all" ? all : open;
     if (st.show === "vip") base = base.filter((r) => r.vip);
     if (st.show === "dnc") base = base.filter((r) => r.vip && r.do_not_contact);
+    if (st.show === "lfa") base = base.filter((r) => r.lfa_owner);
+    if (st.show === "me") base = base.filter((r) => r.me_list);
     if (st.show === "mg") base = base.filter((r) => mgOf(r) || linksOf(r));
     if (st.show === "inv") base = base.filter(invSent);
     if (st.show === "notinv") base = base.filter((r) => !invSent(r));
@@ -2463,6 +2467,8 @@ async function renderInquiries(seq, src = "direct") {
           <option value="">All guests</option>
           <option value="vip" ${st.show === "vip" ? "selected" : ""}>VIP only (${all.filter((r) => r.vip).length})</option>
           <option value="dnc" ${st.show === "dnc" ? "selected" : ""}>Do Not Contact (${all.filter((r) => r.vip && r.do_not_contact).length})</option>
+          <option value="lfa" ${st.show === "lfa" ? "selected" : ""}>LFA Owner (${all.filter((r) => r.lfa_owner).length})</option>
+          <option value="me" ${st.show === "me" ? "selected" : ""}>ME List (${all.filter((r) => r.me_list).length})</option>
           <option value="l3" ${st.show === "l3" ? "selected" : ""}>GIH Level 3, ready (${all.filter(isL3).length})</option>
           <option value="notl3" ${st.show === "notl3" ? "selected" : ""}>Not yet Level 3 (${all.filter((r) => !isL3(r)).length})</option>
           <option value="mg" ${st.show === "mg" ? "selected" : ""}>On a Meister's guest list (${all.filter((r) => mgOf(r) || linksOf(r)).length})</option>
@@ -2487,7 +2493,7 @@ async function renderInquiries(seq, src = "direct") {
               <td><span class="pill pill-method m-${(r.method || "Other").toLowerCase()}">${escapeHtml(r.method || "Other")}</span>${r.method === "Referral" && r.referred_by ? `<div class="cell-sub muted">from ${escapeHtml(r.referred_by)}</div>` : ""}</td>
               <td>${escapeHtml(inqLocation(r))}</td>
               <td>${escapeHtml(r.closest_dealer || "")}${r.closest_dealer_miles != null && r.closest_dealer ? `<div class="cell-sub muted">${r.closest_dealer_miles < 1 ? "under 1 mi" : `about ${Math.round(r.closest_dealer_miles)} mi`}</div>` : ""}</td>
-              <td class="inq-vip-cell">${r.vip ? `<div class="inq-badges">${vipBadges(r)}</div>${r.handler ? `<div class="cell-sub muted">Handler: ${escapeHtml(r.handler)}</div>` : ""}` : `<span class="muted">—</span>`}</td>
+              <td class="inq-vip-cell">${r.vip || tagBadges(r) ? `<div class="inq-badges">${vipBadges(r)}${tagBadges(r)}</div>${r.vip && r.handler ? `<div class="cell-sub muted">Handler: ${escapeHtml(r.handler)}</div>` : ""}` : `<span class="muted">—</span>`}</td>
               <td>${r.status === "Moved" ? (r.moved_via === "guest" ? `<span class="pill pill-complete" title="Their applicant profile is linked to ${escapeHtml(r.moved_by_name || "a Meister")}'s guest${r.moved_at ? ` (${fmtDate(r.moved_at)})` : ""}">${I.check}Profile linked</span><div class="cell-sub muted">via ${escapeHtml(r.moved_by_name || "Meister")}'s guest</div>` : `<span class="pill pill-complete" title="Moved to profiles ${r.moved_at ? fmtDate(r.moved_at) : ""}">${I.check}Profile started</span>`) : `<span class="pill pill-draft">Open</span>`}</td>
             </tr>`; }).join("")}</tbody></table>
           ${fullList.length > list.length ? `<div class="inq-more"><span class="muted">Showing ${list.length.toLocaleString()} of ${fullList.length.toLocaleString()}</span><button class="btn" id="inq-more">Show ${Math.min(PAGE_ROWS, fullList.length - list.length)} more</button><button class="btn" id="inq-all">Show all</button></div>` : fullList.length > PAGE_ROWS ? `<div class="inq-more"><span class="muted">Showing all ${fullList.length.toLocaleString()}</span></div>` : ""}`
@@ -2529,7 +2535,7 @@ function exportInquiries(rows, notes = [], title = "Inquiries", linkMap = new Ma
   const byInq = new Map();
   notes.slice().reverse().forEach((n) => { if (!byInq.has(n.inquiry_id)) byInq.set(n.inquiry_id, []); byInq.get(n.inquiry_id).push(`${fmtDate(n.created_at)} ${n.author_name || ""}: ${n.body}`); });
   const data = rows.map((r) => ({
-    Received: r.received_on || "", Name: r.name, "Preferred Name": r.preferred_name || "", "GIH Level": (r.gih_levels || []).slice().sort().join(", "), "Purchase Timeframe": r.purchase_timeframe || "", "Existing Toyota/Lexus Customer": r.existing_customer ? "Yes" : "", VIP: r.vip ? "Yes" : "", "AG Approved": r.vip && r.ag_approved ? "Yes" : "", "Do Not Contact": r.vip && r.do_not_contact ? "Yes" : "", Handler: r.vip ? r.handler || "" : "",
+    Received: r.received_on || "", Name: r.name, "Preferred Name": r.preferred_name || "", "GIH Level": (r.gih_levels || []).slice().sort().join(", "), "Purchase Timeframe": r.purchase_timeframe || "", "Existing Toyota/Lexus Customer": r.existing_customer ? "Yes" : "", VIP: r.vip ? "Yes" : "", "AG Approved": r.vip && r.ag_approved ? "Yes" : "", "Do Not Contact": r.vip && r.do_not_contact ? "Yes" : "", "LFA Owner": r.lfa_owner ? "Yes" : "", "ME List": r.me_list ? "Yes" : "", Handler: r.vip ? r.handler || "" : "",
     "Internal Status": r.vip ? r.internal_status || "" : "", "Contact Method": r.vip ? r.contact_method || "" : "", "Customer Response": r.vip ? r.customer_response || "" : "", "Record Owner Notes": r.vip ? r.record_owner_notes || "" : "",
     Email: r.email || "", Phone: fmtPhone(r.phone), "Reached Out By": r.method || "", "Preferred Contact": r.preferred_contact || "", "Referred By": r.referred_by || "",
     ZIP: r.zip || "", City: r.city || "", State: r.state || "", "Closest Dealer": r.closest_dealer || "", "Miles (approx)": r.closest_dealer_miles ?? "",
@@ -2614,9 +2620,15 @@ async function renderInquiryForm(route, seq) {
           <label class="inq-check ${v.existing_customer ? "on" : ""}" data-tgl="i-existing"><input type="checkbox" id="i-existing" ${v.existing_customer ? "checked" : ""}><span class="tc-box">${I.check}</span><span>Yes, existing customer</span></label></div>
       </div>
 
-      <div class="sec-kicker inq-kicker">VIP status</div>
+      <div class="sec-kicker inq-kicker">VIP status and tags</div>
       <div class="inq-vip-panel ${v.vip ? "on" : ""}" id="i-vip-panel">
         ${tgl("i-vip", !!v.vip, "VIP guest", "Shows a gold VIP badge on the list and the map", "inq-vip-tgl")}
+        <div class="inq-tags-row">
+          <div class="form-field"><label>LFA</label>
+            <label class="inq-check inq-check-lfa ${v.lfa_owner ? "on" : ""}" data-tgl="i-lfa"><input type="checkbox" id="i-lfa" ${v.lfa_owner ? "checked" : ""}><span class="tc-box">${I.check}</span><span>LFA Owner</span></label></div>
+          <div class="form-field"><label>Lexus marketing</label>
+            <label class="inq-check inq-check-me ${v.me_list ? "on" : ""}" data-tgl="i-me" title="On the ME List from Lexus marketing"><input type="checkbox" id="i-me" ${v.me_list ? "checked" : ""}><span class="tc-box">${I.check}</span><span>ME List</span></label></div>
+        </div>
         <div id="i-vip-extra" class="inq-vip-extra" ${v.vip ? "" : "hidden"}>
           <div class="form-field"><label>AG approval</label>
             <label class="inq-check ${v.ag_approved ? "on" : ""}" data-tgl="i-ag"><input type="checkbox" id="i-ag" ${v.ag_approved ? "checked" : ""}><span class="tc-box">${I.check}</span><span>AG Approved</span></label>
@@ -2788,7 +2800,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041536");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041545");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -2834,6 +2846,8 @@ async function renderInquiryForm(route, seq) {
       gih_levels: [...main.querySelectorAll("#i-gih input:checked")].map((c) => Number(c.value)),
       purchase_timeframe: (() => { const q = $("i-tf-q").value, y = $("i-tf-y").value; return q === "Undecided" || q === "ASAP" ? q : [q, y].filter(Boolean).join(" ") || null; })(),
       existing_customer: $("i-existing").checked,
+      // only sent once the columns exist (or a box is ticked), so saving still works before the INQUIRY TAGS SQL is run
+      ...((rec && "lfa_owner" in rec) || $("i-lfa").checked || $("i-me").checked ? { lfa_owner: $("i-lfa").checked, me_list: $("i-me").checked } : {}),
       internal_status: vip ? $("i-istatus").value.trim() || null : null,
       contact_method: vip ? $("i-cmethod").value || null : null,
       customer_response: vip ? $("i-response").value || null : null,
@@ -3232,7 +3246,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041536");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041545");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3339,7 +3353,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612041536"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612041545"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3409,7 +3423,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041536");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041545");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

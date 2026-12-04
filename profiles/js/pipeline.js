@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041536";
+import { GRGT_LOGO } from "./logo.js?v=202612041545";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -73,7 +73,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner,
+      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: qs.some((q) => q.me_list),
       gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
@@ -88,7 +88,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),
     vip: !!q.vip, ag: !!(q.vip && q.ag_approved), handler: String(q.handler || "").trim(), dnc: !!(q.vip && q.do_not_contact),
-    existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
+    lfa: !!q.lfa_owner, me: !!q.me_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
     dealer: dealerFrom(linksByInq.get(q.id) || [], q.closest_dealer, "nearest"),
     method: q.method || "", referred: String(q.referred_by || "").trim(), response: q.customer_response || "",
     timing: has(q.purchase_timeframe) ? String(q.purchase_timeframe).trim() : "",
@@ -144,6 +144,7 @@ function tags(r) {
   if (r.ag) t.push(`<span class="tg ag">AG Approved</span>`);
   if (r.dnc) t.push(`<span class="tg dnc">Do not contact</span>`);
   if (r.lfa) t.push(`<span class="tg lfa">LFA Owner</span>`);
+  if (r.me) t.push(`<span class="tg me">ME List</span>`);
   if (r.le) t.push(`<span class="tg le">Launch Ed.</span>`);
   if (r.existing) t.push(`<span class="tg">Toyota/Lexus owner</span>`);
   return t.join("");
@@ -327,6 +328,7 @@ h3 { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: u
 .tg { display: inline-block; font-size: 8.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border: 1px solid #d4d4d8; color: #3f3f46; border-radius: 4px; padding: 1px 5px; margin-right: 3px; vertical-align: 1px; }
 .tg.vip { background: #fbf3df; border-color: #d4a94a; color: #8a6a1c; } .tg.ag { background: #e8f6ee; border-color: #6cc596; color: #0e5c31; }
 .tg.lfa { background: #fdecee; border-color: #e0263f; color: #a01c30; }
+.tg.me { background: #eaf1ff; border-color: #7aa6f5; color: #1d4fb8; }
 .gl { display: inline-flex; gap: 2px; vertical-align: middle; } .gl i { font-style: normal; width: 14px; height: 14px; border-radius: 3px; border: 1px solid #d4d4d8; color: #a1a1aa; font-size: 8.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .gl i.on { background: #18181b; border-color: #18181b; color: #fff; }
 .tg.dnc { background: #fdecee; border-color: #e88d99; color: #a01c30; } .tg.le { background: #18181b; border-color: #18181b; color: #fff; } .tg.gih { color: #5c5c64; }
