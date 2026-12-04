@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041549";
+import { GRGT_LOGO } from "./logo.js?v=202612041555";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -57,23 +57,25 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   inqLinks.forEach((l) => { if (!linksByInq.has(l.inquiry_id)) linksByInq.set(l.inquiry_id, []); linksByInq.get(l.inquiry_id).push(l); });
   const inqByApp = new Map();
   inquiries.forEach((q) => { if (q.applicant_id) { if (!inqByApp.has(q.applicant_id)) inqByApp.set(q.applicant_id, []); inqByApp.get(q.applicant_id).push(q); } });
+  const inqById = new Map(inquiries.map((q) => [q.id, q]));
   const guestsByApp = new Map();
   appGuests.forEach((g) => {
     if (!g.applicant_id) return;
     if (!guestsByApp.has(g.applicant_id)) guestsByApp.set(g.applicant_id, []);
-    guestsByApp.get(g.applicant_id).push({ email: g.email || "", meister_id: g.meister_id, meister_name: g.meisters?.name || "", dealership: g.meisters?.dealership || "", guest_status: g.guest_status || "", vip: !!g.vip, gih3: !!g.gih_level3 });
+    guestsByApp.get(g.applicant_id).push({ email: g.email || "", meister_id: g.meister_id, meister_name: g.meisters?.name || "", dealership: g.meisters?.dealership || "", guest_status: g.guest_status || "", vip: !!g.vip, gih3: !!g.gih_level3, inquiry_id: g.inquiry_id || null });
   });
 
   const app = applicants.map((a) => {
-    const qs = inqByApp.get(a.id) || [];
     const gs = guestsByApp.get(a.id) || [];
+    // the applicant's inquiries: moved to this profile, or merged into their Meister guest
+    const qs = [...new Set([...(inqByApp.get(a.id) || []), ...gs.map((g) => inqById.get(g.inquiry_id)).filter(Boolean)])];
     const links = [...gs, ...qs.flatMap((q) => linksByInq.get(q.id) || [])];
-    const ag = qs.find((q) => q.ag_approved);
-    const handler = (ag || qs.find((q) => has(q.handler)))?.handler || "";
+    const ag = qs.find((q) => q.vip && q.ag_approved);
+    const handler = (ag || qs.find((q) => q.vip && has(q.handler)))?.handler || "";
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: false,
+      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: false,
       gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
@@ -149,12 +151,12 @@ function tags(r) {
   if (r.ag) t.push(["ag", "AG Approved", "AG"]);
   if (r.dnc) t.push(["dnc", "Do not contact", "DNC"]);
   if (r.le) t.push(["le", "Launch Ed.", "LE"]);
-  if (r.existing) t.push(["", "Toyota/Lexus owner", "T/L owner"]);
+  if (r.existing) t.push(["", "Toyota/Lexus owner", "T/L"]);
   const width = (i) => t.reduce((w, x) => w + x[i].length * 6.4 + 15, 0);
   const i = width(1) > 160 ? 2 : 1;
   return t.map((x) => `<span class="tg ${x[0]}"${i === 2 ? ` title="${x[1]}"` : ""}>${x[i]}</span>`).join("");
 }
-export const TAG_KEY = "AG = AG Approved · ME = ME List · LFA = LFA Owner · DNC = Do not contact";
+export const TAG_KEY = "AG = AG Approved · ME = ME List · LFA = LFA Owner · T/L = Toyota/Lexus owner · LE = Launch Edition · DNC = Do not contact";
 // GIH profile levels done: three boxes, filled when that level is complete
 const gihCell = (r) => (r.gih.length ? `<span class="gl">${[1, 2, 3].map((n) => `<i class="${r.gih.includes(n) ? "on" : ""}">${n}</i>`).join("")}</span>` : `<span class="mut">—</span>`);
 function dealerCell(d) {

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041549";
+import { supabase } from "./supabase-client.js?v=202612041555";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -400,7 +400,7 @@ export async function inquiryGuestLinks(inquiryId) {
 // Meister guests linked to an applicant profile, with their Meister and dealership. Only Concierge CRM
 // users can read guests (RLS), so this is empty for everyone else.
 export async function applicantGuestLinks() {
-  const { data, error } = await supabase.from("guests").select("applicant_id, meister_id, guest_status, vip, gih_level3, email, meisters(name, dealership, deleted_at)").not("applicant_id", "is", null);
+  const { data, error } = await supabase.from("guests").select("applicant_id, meister_id, guest_status, vip, gih_level3, email, inquiry_id, meisters(name, dealership, deleted_at)").not("applicant_id", "is", null);
   return error ? [] : (data || []).filter((g) => g.meisters && !g.meisters.deleted_at);
 }
 // GIH levels (1, 2, 3) each email reached in the Sales Dashboard buyer list, for the Pipeline.
