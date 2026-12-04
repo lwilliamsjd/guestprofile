@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041453";
+import { GRGT_LOGO } from "./logo.js?v=202612041502";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -70,8 +70,8 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition,
-      gih3: qs.some((q) => (q.gih_levels || []).includes(3)) || gs.some((g) => g.gih3),
+      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner,
+      gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : [])])].map(Number).sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
       timing: has(a.target_quarter) ? String(a.target_quarter).trim() : "",
@@ -85,7 +85,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),
     vip: !!q.vip, ag: !!(q.vip && q.ag_approved), handler: String(q.handler || "").trim(), dnc: !!(q.vip && q.do_not_contact),
-    existing: !!q.existing_customer, gih: (q.gih_levels || []).slice().sort(), gih3: (q.gih_levels || []).includes(3) || stage === "l3",
+    existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : [])])].map(Number).sort(),
     dealer: dealerFrom(linksByInq.get(q.id) || [], q.closest_dealer, "nearest"),
     method: q.method || "", referred: String(q.referred_by || "").trim(), response: q.customer_response || "",
     timing: has(q.purchase_timeframe) ? String(q.purchase_timeframe).trim() : "",
@@ -117,14 +117,15 @@ export function pipelineStats(P) {
     vip: all.filter((r) => r.vip).length,
     ag: all.filter((r) => r.ag).length,
     nominated: all.filter((r) => r.dealer.kind === "nominated" || r.dealer.kind === "hidden").length,
-    gih3: all.filter((r) => r.gih3).length,
+    gih3: all.filter((r) => r.gih.includes(3)).length,
+    lfa: all.filter((r) => r.lfa).length,
+    gihLv: [1, 2, 3].map((n) => ({ n, c: all.filter((r) => r.gih.includes(n)).length })).concat([{ n: 0, c: all.filter((r) => !r.gih.length).length }]),
     rec: RECS.map((x) => ({ ...x, n: P.app.filter((r) => r.rec === x.key).length })),
     l3Week: P.l3.filter((r) => (r.date || "") >= days(7)).length,
     l3Month: P.l3.filter((r) => (r.date || "") >= days(30)).length,
     inqMonth: P.inq.filter((r) => (r.date || "") >= days(30)).length,
     byArea, states: [...states.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
     timing: [...timing.entries()].map(([k, n]) => ({ k, n })).sort((a, b) => tOrder(a.k).localeCompare(tOrder(b.k))),
-    handlers: [...all.reduce((m, r) => { if (r.ag && r.handler) m.set(r.handler, (m.get(r.handler) || 0) + 1); return m; }, new Map()).entries()].sort((a, b) => b[1] - a[1]),
   };
 }
 
@@ -139,10 +140,13 @@ function tags(r) {
   if (r.vip) t.push(`<span class="tg vip">VIP</span>`);
   if (r.ag) t.push(`<span class="tg ag">AG Approved</span>`);
   if (r.dnc) t.push(`<span class="tg dnc">Do not contact</span>`);
+  if (r.lfa) t.push(`<span class="tg lfa">LFA Owner</span>`);
   if (r.le) t.push(`<span class="tg le">Launch Ed.</span>`);
   if (r.existing) t.push(`<span class="tg">Toyota/Lexus owner</span>`);
   return t.join("");
 }
+// GIH profile levels done: three boxes, filled when that level is complete
+const gihCell = (r) => (r.gih.length ? `<span class="gl">${[1, 2, 3].map((n) => `<i class="${r.gih.includes(n) ? "on" : ""}">${n}</i>`).join("")}</span>` : `<span class="mut">—</span>`);
 function dealerCell(d) {
   if (d.kind === "nominated") return `<b>${esc(d.text)}</b>${d.meister ? `<span class="mut"> · ${esc(d.meister)}</span>` : ""}`;
   if (d.kind === "hidden") return `<b>${esc(d.text)}</b>`;
@@ -154,30 +158,32 @@ function dealerCell(d) {
 const COLS = {
   app: [
     { h: "Rec.", w: 70, c: (r) => `<i class="rd" style="background:${recOf(r.rec).color}"></i><span style="color:${recOf(r.rec).color};font-weight:700">${recOf(r.rec).label}</span>` },
-    { h: "Name", w: 170, c: (r) => `<b>${esc(r.name)}</b>${r.no ? `<span class="mut"> #${r.no}</span>` : ""}` },
-    { h: "Location", w: 115, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
-    { h: "Dealer relationship", w: 205, c: (r) => dealerCell(r.dealer) },
-    { h: "Tags", w: 145, c: tags },
-    { h: "Toyota contact", w: 105, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
+    { h: "Name", w: 165, c: (r) => `<b>${esc(r.name)}</b>${r.no ? `<span class="mut"> #${r.no}</span>` : ""}` },
+    { h: "Location", w: 112, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
+    { h: "Dealer relationship", w: 200, c: (r) => dealerCell(r.dealer) },
+    { h: "Tags", w: 160, c: tags },
+    { h: "GIH", w: 62, c: gihCell },
+    { h: "Toyota contact", w: 100, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
     { h: "Delivery", w: 62, c: (r) => esc(r.timing) || `<span class="mut">—</span>` },
-    { h: "Interviewed", w: 66, c: (r) => esc(fmtD(r.date)) },
   ],
   inq: [
-    { h: "Name", w: 160, c: (r) => `<b>${esc(r.name)}</b>` },
-    { h: "Location", w: 112, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
-    { h: "Dealer relationship", w: 170, c: (r) => dealerCell(r.dealer) },
-    { h: "Tags", w: 140, c: (r) => tags(r) + (r.gih.length ? `<span class="tg gih">GIH ${r.gih.join(", ")}</span>` : "") },
-    { h: "Toyota contact", w: 105, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
-    { h: "How", w: 90, c: (r) => `${esc(r.method)}${r.referred ? `<span class="mut"> · ${esc(r.referred)}</span>` : ""}` },
-    { h: "Timing", w: 62, c: (r) => esc(r.timing) || `<span class="mut">—</span>` },
-    { h: "Response", w: 68, c: (r) => esc(r.response) || `<span class="mut">—</span>` },
-    { h: "Received", w: 58, c: (r) => esc(fmtD(r.date)) },
+    { h: "Name", w: 150, c: (r) => `<b>${esc(r.name)}</b>` },
+    { h: "Location", w: 105, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
+    { h: "Dealer relationship", w: 160, c: (r) => dealerCell(r.dealer) },
+    { h: "Tags", w: 125, c: tags },
+    { h: "GIH", w: 60, c: gihCell },
+    { h: "Toyota contact", w: 95, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
+    { h: "How", w: 82, c: (r) => `${esc(r.method)}${r.referred ? `<span class="mut"> · ${esc(r.referred)}</span>` : ""}` },
+    { h: "Timing", w: 58, c: (r) => esc(r.timing) || `<span class="mut">—</span>` },
+    { h: "Response", w: 64, c: (r) => esc(r.response) || `<span class="mut">—</span>` },
+    { h: "Received", w: 54, c: (r) => esc(fmtD(r.date)) },
   ],
   l3: [
-    { h: "Name", w: 140, c: (r) => `<b>${esc(r.name)}</b>${r.vip ? ` <span class="tg vip">VIP</span>` : ""}` },
-    { h: "Location", w: 100, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
-    { h: "Dealer", w: 145, c: (r) => dealerCell(r.dealer) },
-    { h: "Level 3", w: 52, c: (r) => esc(fmtD(r.date)) },
+    { h: "Name", w: 124, c: (r) => `<b>${esc(r.name)}</b>${r.vip ? ` <span class="tg vip">VIP</span>` : ""}` },
+    { h: "Location", w: 88, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
+    { h: "Dealer", w: 116, c: (r) => dealerCell(r.dealer) },
+    { h: "GIH", w: 56, c: gihCell },
+    { h: "Level 3", w: 56, c: (r) => esc(fmtD(r.date)) },
     { h: "Invite", w: 34, c: (r) => (r.invite ? `<span class="ok">Sent</span>` : `<span class="mut">—</span>`) },
   ],
 };
@@ -216,7 +222,7 @@ export function buildPipelineReport(P, opts = {}) {
       <div class="k"><b>${S.ag}</b><span>AG Approved</span></div>
       <div class="k"><b>${S.nominated}</b><span>Dealer nominated</span></div>
       <div class="k"><b>${S.gih3}</b><span>Reached GIH Level 3</span></div>
-      <div class="k"><b>${S.inqMonth}</b><span>New inquiries, 30 days</span></div>
+      <div class="k"><b>${S.lfa}</b><span>LFA owners</span></div>
       <div class="k"><b>${S.l3Month}</b><span>New Level 3, 30 days</span></div>
     </div>
     <div class="three">
@@ -235,7 +241,7 @@ export function buildPipelineReport(P, opts = {}) {
         <p class="mut small">Target delivery (applicants) and purchase timeframe (inquiries).</p>
       </div>
       <div><h3>Key takeaways</h3><ul class="take">${take.map((t) => `<li>${t}</li>`).join("")}</ul>
-        ${S.handlers.length ? `<h3 style="margin-top:14px">AG Approved by Toyota contact</h3><div class="timing">${S.handlers.slice(0, 6).map(([h, n]) => `<div><span>${esc(h)}</span><span class="bar"><i style="width:${(n / S.handlers[0][1]) * 100}%"></i></span><b>${n}</b></div>`).join("")}</div>` : ""}
+        <h3 style="margin-top:14px">GIH profile levels done</h3><div class="timing">${S.gihLv.map((x) => `<div><span>${x.n ? `Level ${x.n}` : "Not recorded"}</span><span class="bar"><i style="width:${(x.c / Math.max(1, S.total)) * 100}%"></i></span><b>${x.c}</b></div>`).join("")}</div>
       </div>
     </div>
   </section>`);
@@ -318,6 +324,9 @@ h3 { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: u
 .rd { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 5px; }
 .tg { display: inline-block; font-size: 8.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border: 1px solid #d4d4d8; color: #3f3f46; border-radius: 4px; padding: 1px 5px; margin-right: 3px; vertical-align: 1px; }
 .tg.vip { background: #fbf3df; border-color: #d4a94a; color: #8a6a1c; } .tg.ag { background: #e8f6ee; border-color: #6cc596; color: #0e5c31; }
+.tg.lfa { background: #fdecee; border-color: #e0263f; color: #a01c30; }
+.gl { display: inline-flex; gap: 2px; vertical-align: middle; } .gl i { font-style: normal; width: 14px; height: 14px; border-radius: 3px; border: 1px solid #d4d4d8; color: #a1a1aa; font-size: 8.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.gl i.on { background: #18181b; border-color: #18181b; color: #fff; }
 .tg.dnc { background: #fdecee; border-color: #e88d99; color: #a01c30; } .tg.le { background: #18181b; border-color: #18181b; color: #fff; } .tg.gih { color: #5c5c64; }
 .states { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .states div { display: grid; grid-template-columns: 26px 1fr auto; font-size: 11px; padding: 4px 0; border-bottom: 1px solid #f0f0f2; } .states b { color: #e0263f; } .states span { color: #5c5c64; } .states em { font-style: normal; font-weight: 800; }
