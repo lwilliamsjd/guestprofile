@@ -1973,3 +1973,81 @@ language sql security definer stable set search_path = public as $$
 $$;
 revoke execute on function public.pipeline_gih_levels() from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- PIPELINE GIH LEVELS: FASTER (Dec 2026)
+-- The first version read the whole buyer list (about 114,000 rows) and took about 15 seconds,
+-- past the 8 second limit for signed in users, so it returned nothing. This indexes the buyer
+-- list email, starts from Guest Tracker's own emails so it only reads those people's rows, and
+-- checks the sign in once per call instead of once per row (under a second). Same result as
+-- before. Safe to run more than once.
+-- ============================================================
+create index if not exists dashboard_records_email_idx on dashboard_records ((lower(trim(rec->>'em'))));
+create or replace function public.pipeline_gih_levels()
+returns table (email text, levels smallint[])
+language sql security definer stable set search_path = public as $$
+  with wanted as (
+    select lower(trim(email)) as em from inquiries where coalesce(trim(email), '') <> ''
+    union select lower(trim(email)) from guests where coalesce(trim(email), '') <> ''
+  ), lv as (
+    select w.em,
+           case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+                when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+                when t ~* '(handraiser|LWLX60001680)' then 1 end::smallint as l
+      from wanted w
+      cross join lateral (
+        select coalesce(r.rec->>'camp', '') || ' ' || coalesce(r.rec->>'cc', '') as t
+          from dashboard_records r join dashboard_imports i on i.id = r.import_id
+         where lower(trim(r.rec->>'em')) = w.em and i.undone_at is null and i.completed_at is not null
+      ) x
+  )
+  select em, array_remove(array[
+           case when bool_or(l = 1) then 1 end,
+           case when bool_or(l = 2) then 2 end,
+           case when bool_or(l = 3) then 3 end]::smallint[], null)
+    from lv
+   where (select auth.uid()) is not null  -- checked once per call, not once per row
+   group by em;
+$$;
+revoke execute on function public.pipeline_gih_levels() from anon;
+analyze dashboard_records;
+notify pgrst, 'reload schema';
+
+-- ============================================================
+-- PIPELINE GIH LEVELS: QUICKEST (Dec 2026)
+-- Same result again, about twice as fast (about a third of a second): each buyer list row is
+-- unpacked once instead of once per field, and the sign in is checked once up front. Needs the
+-- dashboard_records_email_idx index from the block above. Safe to run more than once.
+-- ============================================================
+create index if not exists dashboard_records_email_idx on dashboard_records ((lower(trim(rec->>'em'))));
+drop function if exists public.pipeline_gih_levels();
+create function public.pipeline_gih_levels()
+returns table (email text, levels smallint[])
+language plpgsql security definer stable set search_path = public as $$
+begin
+  if auth.uid() is null then return; end if;
+  return query
+  with wanted as (
+    select lower(trim(q.email)) as em from inquiries q where coalesce(trim(q.email), '') <> ''
+    union select lower(trim(g.email)) from guests g where coalesce(trim(g.email), '') <> ''
+  ), recs as materialized (
+    select w.em, coalesce(x.camp, '') || ' ' || coalesce(x.cc, '') as t
+      from wanted w
+      join dashboard_records r on lower(trim(r.rec->>'em')) = w.em
+      join dashboard_imports i on i.id = r.import_id and i.undone_at is null and i.completed_at is not null
+      cross join lateral jsonb_to_record(r.rec) as x(camp text, cc text)
+  ), lv as (
+    select recs.em,
+           case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+                when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+                when t ~* '(handraiser|LWLX60001680)' then 1 end::smallint as l
+      from recs
+  )
+  select lv.em, array_remove(array[
+           case when bool_or(lv.l = 1) then 1 end,
+           case when bool_or(lv.l = 2) then 2 end,
+           case when bool_or(lv.l = 3) then 3 end]::smallint[], null)
+    from lv group by lv.em;
+end $$;
+revoke execute on function public.pipeline_gih_levels() from anon;
+notify pgrst, 'reload schema';

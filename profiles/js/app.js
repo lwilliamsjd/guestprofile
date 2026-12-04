@@ -8,14 +8,14 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612041527";
+} from "./api.js?v=202612041536";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612041527";
-import { SUPABASE_URL } from "./config.js?v=202612041527";
+} from "./outputs.js?v=202612041536";
+import { SUPABASE_URL } from "./config.js?v=202612041536";
 
 const app = document.getElementById("app");
 
@@ -2788,7 +2788,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041527");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041536");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3232,7 +3232,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041527");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041536");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3336,12 +3336,12 @@ const pipelineState = Object.assign({ q: "", stage: "", vip: false }, store.get(
 async function renderPipeline(seq) {
   const main = shell("pipeline", `<div class="loading">Building the pipeline…</div>`);
   const crm = currentProfile?.crm_access !== false;
-  let PL, mod, gihMissing = false;
+  let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch(() => ({ rows: [], missing: true })), import("./pipeline.js?v=202612041527"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612041536"),
     ]);
-    mod = m; gihMissing = gih.missing; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
+    mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
   try { await load(); } catch (e) { main.innerHTML = `<div class="banner error">Couldn't load the pipeline: ${escapeHtml(e.message)}</div>`; return; }
   if (seq !== renderSeq) return;
@@ -3383,6 +3383,7 @@ async function renderPipeline(seq) {
       </div>
       ${!crm ? `<div class="banner" style="margin-bottom:10px">Dealer names show for Concierge CRM users only.</div>` : ""}
       ${gihMissing && currentProfile?.is_admin ? `<div class="banner" style="margin-bottom:10px">GIH Level 1 and 2 come from the Sales Dashboard buyer list. Run the PIPELINE GIH LEVELS SQL in Supabase to show them here.</div>` : ""}
+      ${gihError && currentProfile?.is_admin ? `<div class="banner" style="margin-bottom:10px">Couldn't load GIH Level 1 and 2 from the Sales Dashboard buyer list (${escapeHtml(gihError)}). Refresh to try again.</div>` : ""}
       ${mod.STAGES.map(section).join("")}`;
     main.querySelectorAll("[data-stage]").forEach((b) => b.addEventListener("click", () => { pipelineState.stage = b.dataset.stage === pipelineState.stage ? "" : b.dataset.stage; draw(); }));
     main.querySelector("#pl-vip").addEventListener("click", () => { pipelineState.vip = !pipelineState.vip; draw(); });
@@ -3408,7 +3409,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041527");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041536");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

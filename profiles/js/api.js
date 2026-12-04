@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041527";
+import { supabase } from "./supabase-client.js?v=202612041536";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -406,8 +406,8 @@ export async function applicantGuestLinks() {
 // { rows: [{ email, levels }], missing: true } until the PIPELINE GIH LEVELS SQL is run.
 export async function pipelineGihLevels() {
   const { data, error } = await supabase.rpc("pipeline_gih_levels");
-  if (error) return { rows: [], missing: /pipeline_gih_levels|function|schema cache/i.test(error.message || "") };
-  return { rows: data || [], missing: false };
+  if (error) { const missing = /pipeline_gih_levels|function|schema cache/i.test(error.message || ""); return { rows: [], missing, error: missing ? "" : error.message || "unknown error" }; }
+  return { rows: data || [], missing: false, error: "" };
 }
 // Entries that share an email with another entry (merged automatically). Empty until the SQL is run.
 export async function inquiryEmailSiblings() {
