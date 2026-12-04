@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612041626";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612041626";
-import { exportToExcel } from "./export.js?v=202612041626";
-import { wireImport } from "./import-export.js?v=202612041626";
+} from "./api.js?v=202612042228";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612042228";
+import { exportToExcel } from "./export.js?v=202612042228";
+import { wireImport } from "./import-export.js?v=202612042228";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1644,7 +1644,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612041626");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612042228");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1653,6 +1653,7 @@ async function renderAnalyticsPage(route, seq) {
           footer: "From the Guests tab on each Meister. Counts every guest except Denied. No guest names." },
         kpis: [[tg.filter((g) => g._st !== "Denied").length.toLocaleString(), "Guests on the map"], [String(tCount("Submitted")), "Submitted"], [String(tCount("Nominated")), "Nominated"],
           [String(tCount("Waitlist")), "Waitlist"], [String(tCount("Allocated") + tCount("Delivered")), "Allocated"], [String(tCount("Delivered")), "Delivered"]],
+        delivery: { rows: tDlv.map((b) => [b.key, b.items.length]), none: tDlvNone, total: tLive.length },
       });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -1664,7 +1665,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612041626");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612042228");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;

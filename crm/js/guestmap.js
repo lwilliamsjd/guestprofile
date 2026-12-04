@@ -2,8 +2,8 @@
 // built from a number per Meister (m.guest_estimate) and each Meister's ZIP. No guest names are used.
 // CRM Analytics passes the guests tracked on each Meister's Guests tab; opts.text relabels the report.
 // The original Guest count version is frozen in guestmap-legacy.js.
-import { ZIP5 } from "./zip5.js?v=202612041626";
-import { ZIP3 } from "./zip3.js?v=202612041626";
+import { ZIP5 } from "./zip5.js?v=202612042228";
+import { ZIP3 } from "./zip3.js?v=202612042228";
 
 export const REGIONS = {
   Northeast: "CT ME MA NH RI VT NJ NY PA",
@@ -183,10 +183,16 @@ export function buildGuestMapReport(meisters, opts = {}) {
           <tbody>${spread.map((x) => `<tr><td><b>${x.r}</b></td>${x.cells.map((c) => `<td><span class="cell" style="--a:${c ? 0.15 + 0.85 * (c / Math.max(1, ...spread.flatMap((y) => y.cells))) : 0}">${c || ""}</span></td>`).join("")}</tr>`).join("")}</tbody>
         </table>
         <p class="mut small">Number of Meisters in each range. Darker means more Meisters.</p>
+        ${opts.delivery ? (() => { const dmax = Math.max(1, ...opts.delivery.rows.map(([, n]) => n)); return `<h2>Delivery options</h2>
+        <table class="t compact">
+          <thead><tr><th>Option</th><th>Guests</th><th>Share</th></tr></thead>
+          <tbody>${opts.delivery.rows.map(([l, n]) => `<tr><td><b>${esc(l)}</b></td><td><b>${n}</b></td><td><span class="bar sm"><i style="width:${(n / dmax) * 100}%"></i></span>${pct(opts.delivery.total ? n / opts.delivery.total : null)}</td></tr>`).join("")}</tbody>
+        </table>
+        <p class="mut small">A guest can have more than one. ${opts.delivery.none} of ${opts.delivery.total} guests have none picked yet.</p>`; })() : ""}
         <h2>Top cities</h2>
         <table class="t compact">
           <thead><tr><th>City</th><th>ZIP</th><th>Meisters</th><th>Guests</th></tr></thead>
-          <tbody>${areaList.slice(0, 8).map((a) => `<tr><td><b>${esc(a.city)}, ${esc(a.state)}</b></td><td class="mut">${esc(a.zipList.slice(0, 3).join(", "))}${a.zipList.length > 3 ? " +" + (a.zipList.length - 3) : ""}</td><td>${a.meisters}</td><td><b>${a.guests}</b></td></tr>`).join("")}</tbody>
+          <tbody>${areaList.slice(0, opts.delivery ? 3 : 8).map((a) => `<tr><td><b>${esc(a.city)}, ${esc(a.state)}</b></td><td class="mut">${esc(a.zipList.slice(0, 3).join(", "))}${a.zipList.length > 3 ? " +" + (a.zipList.length - 3) : ""}</td><td>${a.meisters}</td><td><b>${a.guests}</b></td></tr>`).join("")}</tbody>
         </table>
       </div>
     </div>
