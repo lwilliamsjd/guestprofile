@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041555";
+import { GRGT_LOGO } from "./logo.js?v=202612041556";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -25,6 +25,10 @@ export const STAGES = [
 const low = (s) => String(s || "").trim().toLowerCase();
 const has = (s) => String(s || "").trim().length > 0;
 const NONE = /^(none|n\/a|na|no|-|—)$/i;
+// Toyota / Lexus owner from the interview: a vehicle listed under Toyota / Lexus History, or (older
+// profiles) a Previous Toyota / Lexus note that isn't "none"
+const tlHistory = (a) => (Array.isArray(a.toyota_history) && a.toyota_history.some((h) => has(h && h.model)))
+  || (has(a.previous_toyota_lexus) && !/^\s*(none|no|nope|n\/?a|0|nothing)\b/i.test(a.previous_toyota_lexus));
 
 function place(r) {
   let st = String(r.state || "").trim().toUpperCase();
@@ -75,7 +79,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: false,
+      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer) || tlHistory(a), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: false,
       gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
