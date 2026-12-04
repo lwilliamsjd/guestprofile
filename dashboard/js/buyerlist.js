@@ -1,5 +1,5 @@
 /* =====================================================================
-   GUEST DASHBOARD: the GR GT buyer list screens.
+   SALES DASHBOARD: the GR GT buyer list screens.
    Ported from Rob's standalone "GR GT Buyer List Dashboard" (Nov 2026) so it
    looks and counts the same. Changes from his file:
    - no data is built into this file; rows come from Supabase (dashboard_records),
@@ -1398,7 +1398,7 @@ function rowsToObjs(rows) {
   return null;
 }
 // Everyone who reached Level 3 (My GR Ready to Buy), minus test and Toyota/agency people,
-// in the columns the Applicants CRM Level 3 import reads. Date = their first Level 3 day.
+// in the columns the Guest Tracker Level 3 import reads. Date = their first Level 3 day.
 function level3Handoff() {
   return DATA.people.filter(p => p.first.L3 && !p.test && !p.internal && p.name).map(p => ({
     name: p.name, email: p.em || '', phone: p.mob || p.ph || p.ph2 || '', zip: p.zip || '', date: p.first.L3.cd,
@@ -1411,14 +1411,14 @@ async function onFilePicked(file) {
     await new Promise(r => setTimeout(r, 40));
     const objs = await sheetsToObjs(await file.arrayBuffer(), file.name);
     if (!objs || !objs.length) throw new Error('No sheet in that file has CampaignName and Creation_Timestamp columns.');
-    // Level 3 people for Applicants CRM, read before the import strips phones
+    // Level 3 people for Guest Tracker, read before the import strips phones
     buildData(objs, { file: 'db' });
     const l3 = level3Handoff();
     const C = cleanObjs(objs);
     if (!C.rows.length) throw new Error('No rows in that file had a readable Creation_Timestamp.');
     buildData(C.rows, { file: 'db' });
     const people = DATA.people.length, through = DATA.maxTs;
-    if (!confirm(`Import ${fmt0(C.rows.length)} rows (${fmt0(people)} people, data through ${through.slice(0, 10)})?\n\n${C.rtdPeople ? fmt0(C.rtdPeople) + ' Right to Delete ' + (C.rtdPeople === 1 ? 'person is' : 'people are') + ' left out. ' : ''}Phones, street addresses and Acxiom money fields are not saved.\n\nThis replaces the buyer list everyone with Guest Dashboard access sees.`)) { await bootData(); return; }
+    if (!confirm(`Import ${fmt0(C.rows.length)} rows (${fmt0(people)} people, data through ${through.slice(0, 10)})?\n\n${C.rtdPeople ? fmt0(C.rtdPeople) + ' Right to Delete ' + (C.rtdPeople === 1 ? 'person is' : 'people are') + ' left out. ' : ''}Phones, street addresses and Acxiom money fields are not saved.\n\nThis replaces the buyer list everyone with Sales Dashboard access sees.`)) { await bootData(); return; }
     UI.importing = true; render();
     const imp = await GRC.api.saveImport({ file_name: file.name, rows: C.rows, people_count: people, found_count: C.fc || null, rtd_removed: C.rtdPeople, data_through: through ? through.replace(' ', 'T') : null }, (done, all) => toast(`Saving… ${fmt0(done)} of ${fmt0(all)} rows`));
     UI.importing = false;
@@ -1426,9 +1426,9 @@ async function onFilePicked(file) {
     if (DATA.truncated) { toast(`Imported ${fmt0(DATA.recs.length)} records, but FileMaker found ${fmt0(DATA.truncated.of)}. This export stopped part way; re-run it.`); return; }
     toast(`Imported ${fmt0(DATA.recs.length)} records (${fmt0(DATA.people.length)} people).`);
     // saved so the Level 3 review can be reopened later from Level 3 Data, by this admin or another
-    const l3Id = l3.length ? await GRC.api.saveLevel3Handoff('Guest Dashboard: ' + file.name, l3).catch(() => null) : null;
-    if (l3.length && confirm(`Send the ${fmt0(l3.length)} Level 3 ${l3.length === 1 ? 'person' : 'people'} to Level 3 Data in Applicants CRM?\n\nThey go through the usual Level 3 import there: anyone already on file is matched by email or name and ZIP (not added twice), and name only matches wait for your review. Nothing is saved until you click Import on that page.${l3Id ? '\n\nIf you skip this or leave review choices for later, anyone with Guest Dashboard access can reopen it from Level 3 Data.' : ''}`)) {
-      try { localStorage.setItem('grc-l3-handoff', JSON.stringify({ id: l3Id, file: 'Guest Dashboard: ' + file.name, rows: l3 })); location.href = '../profiles/#/level3/import'; }
+    const l3Id = l3.length ? await GRC.api.saveLevel3Handoff('Sales Dashboard: ' + file.name, l3).catch(() => null) : null;
+    if (l3.length && confirm(`Send the ${fmt0(l3.length)} Level 3 ${l3.length === 1 ? 'person' : 'people'} to Level 3 Data in Guest Tracker?\n\nThey go through the usual Level 3 import there: anyone already on file is matched by email or name and ZIP (not added twice), and name only matches wait for your review. Nothing is saved until you click Import on that page.${l3Id ? '\n\nIf you skip this or leave review choices for later, anyone with Sales Dashboard access can reopen it from Level 3 Data.' : ''}`)) {
+      try { localStorage.setItem('grc-l3-handoff', JSON.stringify({ id: l3Id, file: 'Sales Dashboard: ' + file.name, rows: l3 })); location.href = '../profiles/#/level3/import'; }
       catch (e) { toast('Could not hand the list over: ' + (e.message || e)); }
     }
   } catch (e) {
@@ -2086,10 +2086,10 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { r.innerHTML = ''; }, 3600);
 }
 function renderTopbar() {
-  // same markup and classes as the top bar in the Concierge CRM and Applicants CRM
+  // same markup and classes as the top bar in the Concierge CRM and Guest Tracker
   const tb = document.getElementById('topbar'); if (!tb) return;
   const p = GRC.profile || {}, ini = String(p.full_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  tb.innerHTML = `<div class="tool-switch" role="tablist" aria-label="Switch tool"><span class="brand-dot"></span>${p.crm_access === false ? '' : '<a href="../crm/" class="ts-opt" data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>'}<a href="../profiles/" class="ts-opt" data-tool="profiles" role="tab" aria-selected="false">Applicants<span class="ts-long"> CRM</span></a><a href="../dashboard/" class="ts-opt on" data-tool="dashboard" role="tab" aria-selected="true"><span class="ts-long">Guest </span>Dashboard</a></div>
+  tb.innerHTML = `<div class="tool-switch" role="tablist" aria-label="Switch tool"><span class="brand-dot"></span>${p.crm_access === false ? '' : '<a href="../crm/" class="ts-opt" data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>'}<a href="../profiles/" class="ts-opt" data-tool="profiles" role="tab" aria-selected="false"><span class="ts-long">Guest </span>Tracker</a><a href="../dashboard/" class="ts-opt on" data-tool="dashboard" role="tab" aria-selected="true"><span class="ts-long">Sales </span>Dashboard</a></div>
     <nav class="nav" id="tabs" aria-label="Sections"></nav>
     <div class="user-area"><div style="position:relative"><label class="searchbox">${icon('search', 14)}<input id="gsearch" type="search" placeholder="Search people or ZIP" autocomplete="off" aria-label="Search people or ZIP"><span class="kbd">Ctrl K</span></label><div id="gresults"></div></div>
     <a class="user-chip" href="../profiles/#/account" title="Account"><span class="user-avatar">${esc(ini)}</span><span class="user-name">${esc(p.full_name || '')}</span>${p.is_admin ? '<span class="admin-tag">Admin</span>' : ''}</a><button type="button" class="grc-btn grc-btn-ghost" id="logout-btn" aria-label="Log out">Log Out</button></div>`;
@@ -2114,7 +2114,7 @@ function render() {
   if (focus) { const el = document.getElementById(focus.id); if (el) { try { el.focus({ preventScroll: true }); if (focus.s != null && el.setSelectionRange) el.setSelectionRange(focus.s, focus.e); } catch (e) { /* ignore */ } } }
 }
 function emptyData() {
-  const msg = UI.dbMissing ? 'Run the Guest Dashboard SQL in Supabase first, then refresh this page.'
+  const msg = UI.dbMissing ? 'Run the Sales Dashboard SQL in Supabase first, then refresh this page.'
     : UI.loadError ? 'Could not load the buyer list: ' + esc(UI.loadError)
       : GRC.isAdmin ? 'Import the latest FileMaker (GIH) export to fill in the dashboard. The file stays on your computer; only the kept fields are saved.' : 'Nothing has been imported yet. An admin will import the FileMaker export.';
   return `<div class="card" style="margin-top:40px;text-align:center;padding:44px 18px"><b style="font-size:16px">${UI.dbMissing ? 'Almost ready' : UI.loadError ? 'Something went wrong' : 'No buyer list yet'}</b><div class="muted" style="margin:8px auto 0;max-width:520px">${msg}</div>${GRC.isAdmin && !UI.dbMissing ? `<button type="button" class="btn red" style="margin-top:16px" data-action="import">${icon('upload')}Import export</button>` : ''}</div>`;

@@ -1,7 +1,7 @@
-// Guest Dashboard: the third tool (Rob's buyer list dashboard). Same login as the CRM and
-// Applicants CRM, but its own data and its own access (Team and access → Guest Dashboard).
+// Sales Dashboard: the third tool (Rob's buyer list dashboard). Same login as the CRM and
+// Guest Tracker, but its own data and its own access (Team and access → Sales Dashboard).
 // This file signs the person in and checks access, then loads the screens (buyerlist.js).
-import * as api from "./api.js?v=202612041411";
+import * as api from "./api.js?v=202612041429";
 
 const gate = document.getElementById("gate");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -28,8 +28,8 @@ function showNoAccess(p) {
   try { localStorage.setItem("grc-last-tool", "profiles"); } catch {}
   gate.hidden = false;
   gate.innerHTML = `<div class="gate"><div class="gate-card"><h1><i></i>No access</h1>
-    <p>${esc(p.full_name || "This login")} can't open Guest Dashboard yet. Ask an admin to tick Guest Dashboard for you under Account, Team and access.</p>
-    <a class="btn red" href="../profiles/">Go to Applicants CRM</a>
+    <p>${esc(p.full_name || "This login")} can't open Sales Dashboard yet. Ask an admin to tick Sales Dashboard for you under Account, Team and access.</p>
+    <a class="btn red" href="../profiles/">Go to Guest Tracker</a>
     <button type="button" class="btn ghost" id="lg-out">Log Out</button></div></div>`;
   document.getElementById("lg-out").addEventListener("click", () => api.signOut());
 }
@@ -46,7 +46,7 @@ async function boot() {
   gate.hidden = true; gate.innerHTML = "";
   document.getElementById("topbar").hidden = false;
   document.getElementById("view").hidden = false;
-  await import("./buyerlist.js?v=202612041411");
+  await import("./buyerlist.js?v=202612041429");
 }
 
 // Never await Supabase calls inside the auth callback (supabase-js holds its lock); defer instead.

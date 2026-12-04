@@ -2,7 +2,7 @@
 # Serves a throwaway copy of both apps wired to a fake, in-browser database, so changes
 # can be clicked through (or tested with Playwright) without touching the live data.
 #   ./dev/test-server.sh            -> http://localhost:8770/crm/?u=u1  and  /profiles/?u=u1
-# Guest Dashboard: /dashboard/?u=u1
+# Sales Dashboard: /dashboard/?u=u1
 # ?u=u1 Logan (admin), ?u=u2 Freddie (full access), ?u=u3 a client (Profiles only).
 # Seed data with: localStorage.setItem("fakedb", JSON.stringify({ meisters: [...], guests: [...], inquiries: [...] }))
 set -e

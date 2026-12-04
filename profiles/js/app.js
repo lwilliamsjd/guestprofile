@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612041411";
+} from "./api.js?v=202612041429";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612041411";
-import { SUPABASE_URL } from "./config.js?v=202612041411";
+} from "./outputs.js?v=202612041429";
+import { SUPABASE_URL } from "./config.js?v=202612041429";
 
 const app = document.getElementById("app");
 
@@ -393,8 +393,8 @@ function shell(active, inner) {
         <div class="tool-switch" role="tablist" aria-label="Switch tool">
           <span class="brand-dot"></span>
           ${currentProfile?.crm_access === false ? "" : `<a href="../crm/" class="ts-opt " data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>`}
-          <a href="../profiles/" class="ts-opt on" data-tool="profiles" role="tab" aria-selected="true">Applicants<span class="ts-long"> CRM</span></a>
-          ${currentProfile?.is_admin || currentProfile?.dashboard_access ? `<a href="../dashboard/" class="ts-opt " data-tool="dashboard" role="tab" aria-selected="false"><span class="ts-long">Guest </span>Dashboard</a>` : ""}
+          <a href="../profiles/" class="ts-opt on" data-tool="profiles" role="tab" aria-selected="true"><span class="ts-long">Guest </span>Tracker</a>
+          ${currentProfile?.is_admin || currentProfile?.dashboard_access ? `<a href="../dashboard/" class="ts-opt " data-tool="dashboard" role="tab" aria-selected="false"><span class="ts-long">Sales </span>Dashboard</a>` : ""}
         </div>
         <nav class="nav">
           <a href="#/" class="${active === "list" ? "active" : ""}">Applicants</a>
@@ -1927,7 +1927,7 @@ async function renderAnalytics(seq) {
     main.innerHTML = `
       <div class="page-header">
         <div><h1>Analytics</h1><p class="muted">${n} applicant${n === 1 ? "" : "s"} in view<span class="no-print"> · click any bar to see who's in it</span></p>
-          <p class="print-only print-meta">GR GT Applicants CRM · ${escapeHtml(filterDesc())} · Generated ${fmtDate(new Date())}</p></div>
+          <p class="print-only print-meta">GR GT Guest Tracker · ${escapeHtml(filterDesc())} · Generated ${fmtDate(new Date())}</p></div>
         <div class="filters no-print" style="margin:0">
           <button class="btn" id="an-excel">${I.excel}Export Excel</button>
           <button class="btn btn-primary" id="an-print">${I.print}Print / Save PDF</button>
@@ -2040,18 +2040,18 @@ async function renderAnalytics(seq) {
 // ACCOUNT
 // ============================================================
 // The tools a login can open, shown as checkboxes. Admin and Concierge CRM map onto the access level;
-// everyone has Applicants CRM; Guest Dashboard is its own setting (profiles.dashboard_access).
+// everyone has Guest Tracker; Sales Dashboard is its own setting (profiles.dashboard_access).
 const TA_TOOLS = [
   ["admin", "Admin", "Every tool, deletes, and managing users"],
   ["crm", "Concierge CRM", "Meisters, guests, activity and follow ups"],
-  ["profiles", "Applicants CRM", "Everyone has this"],
-  ["dash", "Guest Dashboard", "Buyer list dashboard"],
+  ["profiles", "Guest Tracker", "Everyone has this"],
+  ["dash", "Sales Dashboard", "Buyer list dashboard"],
 ];
 function taChips(p, { me, noDash, prefix = "" }) {
   const admin = !!p.is_admin, on = { admin, crm: admin || p.crm_access !== false, profiles: true, dash: admin || p.dashboard_access === true };
   return TA_TOOLS.map(([k, label, hint]) => {
     const locked = me || k === "profiles" || (admin && (k === "crm" || k === "dash")) || (k === "dash" && noDash);
-    const why = me ? "You can't change your own access" : k === "profiles" ? "Everyone has Applicants CRM" : k === "dash" && noDash ? "Run the Guest Dashboard SQL in Supabase first" : admin && k !== "admin" ? "Admins have every tool" : hint;
+    const why = me ? "You can't change your own access" : k === "profiles" ? "Everyone has Guest Tracker" : k === "dash" && noDash ? "Run the Sales Dashboard SQL in Supabase first" : admin && k !== "admin" ? "Admins have every tool" : hint;
     return `<label class="ta-tool ${on[k] ? "on" : ""} ${locked ? "locked" : ""} ta-${k}" title="${escapeHtml(why)}"><input type="checkbox" data-k="${k}" ${prefix ? `id="${prefix}-${k}"` : `data-uid="${p.id}"`} ${on[k] ? "checked" : ""} ${locked ? "disabled" : ""}><span class="ta-box">${I.check}</span>${label}</label>`;
   }).join("");
 }
@@ -2064,7 +2064,7 @@ async function paintTeamAccess(box) {
   const noDash = people.length > 0 && !("dashboard_access" in people[0]);
   const tempPw = () => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; const a = new Uint32Array(12); crypto.getRandomValues(a); return Array.from(a, (n) => c[n % c.length]).join(""); };
   box.innerHTML = `
-    <p class="muted ta-intro">Tick the tools each person can open. Everyone has Applicants CRM. Admins have every tool and can manage users.${noDash ? " Run the Guest Dashboard SQL in Supabase to turn on the Guest Dashboard box." : ""}</p>
+    <p class="muted ta-intro">Tick the tools each person can open. Everyone has Guest Tracker. Admins have every tool and can manage users.${noDash ? " Run the Sales Dashboard SQL in Supabase to turn on the Sales Dashboard box." : ""}</p>
     <div class="team-access">${people.map((p) => {
       const me = p.id === currentProfile.id;
       return `<div class="ta-row"><div class="ta-who"><b>${escapeHtml(p.full_name || p.email || "")}</b>${me ? ` <span class="muted">(you)</span>` : ""}<div class="muted">${escapeHtml(p.email || "")}</div></div>
@@ -2084,14 +2084,14 @@ async function paintTeamAccess(box) {
       </form>
       <div id="ta-made"></div>
     </div>`;
-  const toolsText = (lvl, dash) => [lvl === "admin" ? "Admin" : "", lvl !== "profiles" ? "Concierge CRM" : "", "Applicants CRM", lvl === "admin" || dash ? "Guest Dashboard" : ""].filter(Boolean).join(", ");
+  const toolsText = (lvl, dash) => [lvl === "admin" ? "Admin" : "", lvl !== "profiles" ? "Concierge CRM" : "", "Guest Tracker", lvl === "admin" || dash ? "Sales Dashboard" : ""].filter(Boolean).join(", ");
   box.querySelectorAll(".team-access .ta-tool input:not(:disabled)").forEach((cb) => cb.addEventListener("change", async () => {
     const p = people.find((x) => x.id === cb.dataset.uid), k = cb.dataset.k, val = cb.checked;
     cb.disabled = true;
     try {
       if (k === "dash") await setDashboardAccess(p.id, val);
       else await setUserAccess(p.id, k === "admin" ? (val ? "admin" : "full") : (val ? "full" : "profiles"));
-      toast(`${p.full_name || p.email}: ${k === "dash" ? `Guest Dashboard ${val ? "on" : "off"}` : k === "admin" ? (val ? "now an Admin" : "no longer an Admin") : `Concierge CRM ${val ? "on" : "off"}`}`);
+      toast(`${p.full_name || p.email}: ${k === "dash" ? `Sales Dashboard ${val ? "on" : "off"}` : k === "admin" ? (val ? "now an Admin" : "no longer an Admin") : `Concierge CRM ${val ? "on" : "off"}`}`);
       await paintTeamAccess(box);
     } catch (e) { cb.checked = !val; cb.disabled = false; toast(e.message || "Couldn't change access"); }
   }));
@@ -2146,7 +2146,7 @@ async function paintTeamAccess(box) {
     btn.disabled = true;
     try {
       const made = await createUserLogin(v);
-      if (dash && made?.id) await setDashboardAccess(made.id, true).catch(() => toast("Login created, but Guest Dashboard access didn't save. Tick it in the list."));
+      if (dash && made?.id) await setDashboardAccess(made.id, true).catch(() => toast("Login created, but Sales Dashboard access didn't save. Tick it in the list."));
       await paintTeamAccess(box);
       box.querySelector("#ta-made").innerHTML = `<div class="banner ta-made">${I.check}<div><b>Login created for ${escapeHtml(v.full_name)}</b> (${escapeHtml(toolsText(v.level, dash))}). Send them these sign in details:<div class="ta-creds">Site: ${escapeHtml(window.location.origin + "/")}<br>Email: ${escapeHtml(v.email)}<br>Temporary password: ${escapeHtml(v.password)}</div></div><button type="button" class="btn btn-sm" id="ta-copy">Copy</button></div>`;
       box.querySelector("#ta-copy").addEventListener("click", () => { navigator.clipboard?.writeText(`Site: ${window.location.origin}/\nEmail: ${v.email}\nTemporary password: ${v.password}`); toast("Copied"); });
@@ -2442,7 +2442,7 @@ async function renderInquiries(seq, src = "direct") {
         <div class="page-actions">
           <button class="btn" id="inq-export">${I.excel}Export Excel</button>
           ${src === "website" && canUndoImport(lastImp) ? `<button class="btn" id="l3-undo" title="Remove everything the most recent import added">${I.undo}Undo last import</button>` : ""}
-          ${openHandoff ? `<a href="#/level3/import/pending" class="btn" title="${escapeHtml(handoffLabel(openHandoff))}: reopen its review and merges">${I.merge}Review Guest Dashboard list</a>` : ""}
+          ${openHandoff ? `<a href="#/level3/import/pending" class="btn" title="${escapeHtml(handoffLabel(openHandoff))}: reopen its review and merges">${I.merge}Review Sales Dashboard list</a>` : ""}
           ${src === "website" ? `<a href="#/level3/new" class="btn">${I.plus}Add one</a><a href="#/level3/import" class="btn btn-primary">${I.upload}Import Excel</a>` : `<a href="#/inquiries/new" class="btn btn-primary">${I.plus}New Inquiry</a>`}
         </div>
       </div>
@@ -2784,7 +2784,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041411");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041429");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3009,9 +3009,9 @@ function latestImport(rows) {
   const mine = tagged.filter((r) => r.import_batch === top.import_batch);
   return { batch: top.import_batch, at: top.imported_at || top.created_at, file: top.import_file, by: top.created_by_name, byId: top.created_by, rows: mine };
 }
-// Guest Dashboard hands its Level 3 list over after each import; it is saved so the review can be reopened.
+// Sales Dashboard hands its Level 3 list over after each import; it is saved so the review can be reopened.
 const canReviewL3 = () => currentProfile?.is_admin === true || currentProfile?.dashboard_access === true;
-const handoffLabel = (h) => `Guest Dashboard list sent ${new Date(h.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${h.created_by_name ? ` by ${h.created_by_name}` : ""}`;
+const handoffLabel = (h) => `Sales Dashboard list sent ${new Date(h.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${h.created_by_name ? ` by ${h.created_by_name}` : ""}`;
 // Who a review choice is about: their email, or name + ZIP + phone when there's no email
 const l3Key = (r) => (r.email ? `e:${r.email}` : `n:${r.key}|${r.zip || ""}|${normPhone(r.phone) || ""}`);
 const canUndoImport = (imp) => imp && (imp.rows.length || imp.marked) && (currentProfile?.is_admin || imp.byId === currentProfile?.id);
@@ -3035,7 +3035,7 @@ async function renderL3Import(seq, pending = false) {
   if (seq !== renderSeq) return;
   const main = document.getElementById("main");
   let sheet = null, headers = [], map = {}, fileName = "", result = null, plan = null, lastBatch = null;
-  let handoffId = null, decided = new Map(); // a saved Guest Dashboard list, and the review choices already made on it
+  let handoffId = null, decided = new Map(); // a saved Sales Dashboard list, and the review choices already made on it
 
   main.innerHTML = `
     <a href="#/level3" class="back-link">${I.back}Level 3 Data</a>
@@ -3062,11 +3062,11 @@ async function renderL3Import(seq, pending = false) {
     } catch (e) { body.innerHTML = `<div class="banner error">Couldn't read that file: ${escapeHtml(e.message)}</div>`; }
   };
   main.querySelector("#l3-file").addEventListener("change", (e) => e.target.files[0] && readFile(e.target.files[0]));
-  // Level 3 people handed over by a Guest Dashboard import: same checks and Import button as a file.
+  // Level 3 people handed over by a Sales Dashboard import: same checks and Import button as a file.
   let handoff = null;
   try { handoff = JSON.parse(localStorage.getItem("grc-l3-handoff") || "null"); localStorage.removeItem("grc-l3-handoff"); } catch {}
   const useHandoff = (h) => {
-    fileName = h.file || h.file_name || "Guest Dashboard"; result = null; lastBatch = null; handoffId = h.id || null;
+    fileName = h.file || h.file_name || "Sales Dashboard"; result = null; lastBatch = null; handoffId = h.id || null;
     headers = ["Name", "Email", "Phone", "ZIP", "Date"];
     sheet = h.rows.map((r) => [r.name || "", r.email || "", r.phone || "", r.zip || "", r.date || ""]);
     map = { name: 0, email: 1, phone: 2, zip: 3, date: 4 };
@@ -3074,14 +3074,14 @@ async function renderL3Import(seq, pending = false) {
   };
   if (handoff?.rows?.length) useHandoff(handoff);
   else if (pending) {
-    body.innerHTML = `<div class="loading">Opening the latest Guest Dashboard list…</div>`;
+    body.innerHTML = `<div class="loading">Opening the latest Sales Dashboard list…</div>`;
     let h = null;
     try { h = await latestLevel3Handoff(true); } catch (e) { body.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
     if (seq !== renderSeq) return;
     if (h?.rows?.length) {
       main.querySelector("#l3-pending").innerHTML = `<div class="banner l3-pending-banner">${I.merge}<span><b>${escapeHtml(handoffLabel(h))}</b> (${h.people.toLocaleString()} Level 3 people). Anyone already imported is skipped below; choices made in an earlier review are kept.${h.done_at ? ` Finished ${fmtDate(h.done_at)}${h.done_by_name ? ` by ${escapeHtml(h.done_by_name)}` : ""}.` : ""}</span></div>`;
       useHandoff(h);
-    } else body.innerHTML = `<div class="banner">No saved Guest Dashboard list yet. ${canReviewL3() ? "" : "Only admins and Guest Dashboard users can open it."}</div>`;
+    } else body.innerHTML = `<div class="banner">No saved Sales Dashboard list yet. ${canReviewL3() ? "" : "Only admins and Sales Dashboard users can open it."}</div>`;
   } else if (canReviewL3()) {
     latestLevel3Handoff().then((h) => {
       if (!h || h.done_at || seq !== renderSeq || sheet) return;
@@ -3193,7 +3193,7 @@ async function renderL3Import(seq, pending = false) {
         <div class="l3-tile skip"><b>${nSkipped}</b><span>Already Level 3${plan.decided.length ? ", decided earlier" : ""} or repeated, skipped</span></div>
         ${plan.bad.length ? `<div class="l3-tile bad"><b>${plan.bad.length}</b><span>Can't import (no name)</span></div>` : ""}
       </div>
-      ${result ? `<div class="banner inq-moved-banner">${I.check}<span><b>${result.added} ${result.added === 1 ? "guest" : "guests"} added to Level 3 Data, ${result.marked} existing ${result.marked === 1 ? "record" : "records"} marked GIH 3${result.filled ? `, missing contact info filled on ${result.filled}` : ""}.</b> ${result.skipped} skipped${result.undecided ? `, ${result.undecided} left undecided${handoffId ? ": they stay saved, so you or a teammate can finish them later with Review Guest Dashboard list on Level 3 Data" : ""}` : ""}.</span><span class="inq-moved-actions">${lastBatch ? `<button class="btn btn-sm" id="l3-undo-now">${I.undo}Undo this import</button>` : ""}<button class="btn btn-sm" id="l3-report">${I.excel}Download report</button><a class="btn btn-sm btn-primary" href="#/level3">Open Level 3 Data</a></span></div>`
+      ${result ? `<div class="banner inq-moved-banner">${I.check}<span><b>${result.added} ${result.added === 1 ? "guest" : "guests"} added to Level 3 Data, ${result.marked} existing ${result.marked === 1 ? "record" : "records"} marked GIH 3${result.filled ? `, missing contact info filled on ${result.filled}` : ""}.</b> ${result.skipped} skipped${result.undecided ? `, ${result.undecided} left undecided${handoffId ? ": they stay saved, so you or a teammate can finish them later with Review Sales Dashboard list on Level 3 Data" : ""}` : ""}.</span><span class="inq-moved-actions">${lastBatch ? `<button class="btn btn-sm" id="l3-undo-now">${I.undo}Undo this import</button>` : ""}<button class="btn btn-sm" id="l3-report">${I.excel}Download report</button><a class="btn btn-sm btn-primary" href="#/level3">Open Level 3 Data</a></span></div>`
         : `<div class="l3-actions"><button class="btn btn-primary" id="l3-go" ${nAdd || nMark || nChoices ? "" : "disabled"}>${I.upload}${nAdd || nMark || !nChoices ? `Import: add ${nAdd}, mark ${nMark}` : `Save ${nChoices} ${nChoices === 1 ? "choice" : "choices"}`}</button><button class="btn" id="l3-report">${I.excel}Download report</button>${undecided ? `<span class="muted">${undecided} in review ${undecided === 1 ? "has" : "have"} no choice yet and will be left out${handoffId ? " for now (they stay saved for later)" : ""}.</span>` : ""}</div>`}
       ${plan.review.length ? `<div class="sec-kicker inq-kicker">Need your review <span class="muted">Same name (or phone) but not the same email or ZIP. Pick one for each.</span></div>
         <div class="table-wrap"><table class="crm-table l3-table">${head("Your call", "Matches")}<tbody>${plan.review.map(reviewRow).join("")}</tbody></table></div>` : ""}
@@ -3228,7 +3228,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041411");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041429");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3332,7 +3332,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041411");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041429");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

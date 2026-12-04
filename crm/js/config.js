@@ -10,4 +10,4 @@
 export const SUPABASE_URL = "https://bauelctcokdanunxahpn.supabase.co";
 export const SUPABASE_ANON_KEY = "sb_publishable_aqQRez4_nOCN5HpUzMkgsA_mSYy7QTM";
 
-export const APP_NAME = "Meister Tracker";
+export const APP_NAME = "Concierge CRM";

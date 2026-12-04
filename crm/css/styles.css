@@ -1269,7 +1269,7 @@ input.invalid, select.invalid, textarea.invalid { border-color: var(--red) !impo
 .nav a.active { color: var(--text); background: var(--panel-3); }
 .nav a.active::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--red); }
 .user-area { flex-shrink: 0; }
-@media (max-width: 1440px) { .ts-long { display: none; } .search-kbd { display: none; } }
+@media (max-width: 1440px) { .search-kbd { display: none; } }
 @media (max-width: 1240px) { .user-name { display: none; } .nav a { padding: 7px 10px; } .nav a.active::after { left: 10px; right: 10px; } .topbar { padding-left: 18px; padding-right: 18px; gap: 12px; } }
 @media (max-width: 980px) { .nav { overflow-x: auto; scrollbar-width: none; } .nav::-webkit-scrollbar { display: none; } }
 
@@ -1513,3 +1513,7 @@ button.veh-kpi { cursor: pointer; } button.veh-kpi:hover { border-color: var(--b
 .g-prof-done { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px; color: #3ddc84; border: 1px solid rgba(61, 220, 132, .45); background: rgba(61, 220, 132, .08); white-space: nowrap; }
 .g-prof-done svg { width: 11px; height: 11px; }
 .g-prof-draft { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: var(--grey); border: 1px solid var(--border); white-space: nowrap; }
+/* laptops: keep the full tool names (Concierge CRM, Guest Tracker, Sales Dashboard) but make the switch compact */
+@media (max-width: 1440px) { .tool-switch { gap: 2px; padding-left: 10px; } .ts-opt { padding: 5px 9px; font-size: 11px; letter-spacing: .02em; } }
+@media (max-width: 1320px) { .tool-switch { padding-left: 8px; } .ts-opt { padding: 5px 7px; font-size: 10.5px; letter-spacing: 0; } }
+@media (max-width: 1100px) { .ts-long { display: none; } }

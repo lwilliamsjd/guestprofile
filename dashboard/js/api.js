@@ -1,7 +1,7 @@
-// Every Guest Dashboard database call. Reads only its own tables (dashboard_*) and the
-// signed in user's own login row; it shares no guest data with the CRM or Applicants CRM, except the
-// Level 3 hand off list (level3_handoffs) that Applicants CRM → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612041411";
+// Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
+// signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
+// Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
+import { supabase } from "./supabase-client.js?v=202612041429";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
 export const signOut = () => { clearCache(); return supabase.auth.signOut(); };
@@ -20,14 +20,14 @@ export async function getCurrentProfile() {
   if (error) return { id: session.user.id, full_name: session.user.email, email: session.user.email, is_admin: false };
   return data;
 }
-// Admins always have the dashboard; everyone else needs the Guest Dashboard box ticked.
+// Admins always have the dashboard; everyone else needs the Sales Dashboard box ticked.
 export const canOpenDashboard = (p) => !!p && (p.is_admin === true || p.dashboard_access === true);
 
 const missing = (e) => /dashboard_(records|imports)|completed_at|schema cache|does not exist/i.test(e?.message || "");
 const PAGE = 1000;
 
 // The rows of the latest finished import, as the dashboard reads them.
-// { missing: true } until the Guest Dashboard SQL has been run.
+// { missing: true } until the Sales Dashboard SQL has been run.
 // The list is cached in this browser (IndexedDB) under its import id, so after the first
 // load the page only asks the database which import is current. Cleared on sign out.
 const IDB = "grc-guest-dashboard", STORE = "lists";
@@ -85,7 +85,7 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
     file_name, row_count: rows.length, people_count, found_count, rtd_removed, data_through,
     imported_by: me?.id || null, imported_by_name: me?.full_name || null,
   }).select().single();
-  if (error) throw new Error(missing(error) ? "Run the Guest Dashboard SQL in Supabase first." : error.message);
+  if (error) throw new Error(missing(error) ? "Run the Sales Dashboard SQL in Supabase first." : error.message);
   try {
     const CHUNK = 500;
     for (let i = 0; i < rows.length; i += CHUNK) {
@@ -106,8 +106,8 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
   return imp;
 }
 
-// Saves this import's Level 3 list (the hand off to Applicants CRM) so the Level 3 review can be
-// reopened later by anyone with Guest Dashboard access. Returns its id, or null until the
+// Saves this import's Level 3 list (the hand off to Guest Tracker) so the Level 3 review can be
+// reopened later by anyone with Sales Dashboard access. Returns its id, or null until the
 // "LEVEL 3 HAND OFF: SAVED FOR LATER REVIEW" SQL has been run.
 export async function saveLevel3Handoff(file_name, rows) {
   const me = await getCurrentProfile();

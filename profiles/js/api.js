@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041411";
+import { supabase } from "./supabase-client.js?v=202612041429";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -25,10 +25,10 @@ export async function setUserAccess(userId, level) {
   if (error) throw new Error(/set_user_access/.test(error.message) ? "Run crm-access.sql in Supabase first." : error.message);
 }
 // Creates a login through the admin-users Edge Function (needs the service key, so it can't run in the browser).
-// Guest Dashboard checkbox in Team and access (admins only).
+// Sales Dashboard checkbox in Team and access (admins only).
 export async function setDashboardAccess(userId, on) {
   const { error } = await supabase.rpc("set_dashboard_access", { p_user: userId, p_access: !!on });
-  if (error) throw new Error(/set_dashboard_access/.test(error.message) ? "Run the Guest Dashboard SQL in Supabase first." : error.message);
+  if (error) throw new Error(/set_dashboard_access/.test(error.message) ? "Run the Sales Dashboard SQL in Supabase first." : error.message);
 }
 export async function createUserLogin({ full_name, email, password, level }) {
   return callAdminUsers({ full_name, email, password, level }, "Couldn't create the login");
@@ -472,8 +472,8 @@ export async function markInquiriesSeen(userId) {
   await supabase.from("inquiry_seen").upsert({ user_id: userId, seen_at: new Date().toISOString() });
 }
 
-// ----- Level 3 hand off from Guest Dashboard, saved so its review can be reopened later -----
-// (Admins and Guest Dashboard users only. Until the "LEVEL 3 HAND OFF: SAVED FOR LATER REVIEW"
+// ----- Level 3 hand off from Sales Dashboard, saved so its review can be reopened later -----
+// (Admins and Sales Dashboard users only. Until the "LEVEL 3 HAND OFF: SAVED FOR LATER REVIEW"
 // SQL is run these return nothing and the page works as before.)
 const l3Missing = (e) => /level3_(handoffs|decisions)|schema cache|does not exist/i.test(e?.message || "");
 export async function latestLevel3Handoff(withRows = false) {

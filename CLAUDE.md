@@ -12,15 +12,17 @@ This repo is public, so never write private details (names of client contacts, g
 * After a push, tell the person exactly what changed, any SQL they need to run, and to hard refresh (Ctrl+Shift+R).
 
 ## The three tools
+Use these exact names everywhere on screen (Rob, Dec 2026): **Concierge CRM**, **Guest Tracker**, **Sales Dashboard**. On narrow screens the switch shortens them to CRM, Tracker, Dashboard.
+
 One site, one Supabase database, one login. The switch at the top left of each tool jumps to the others (it only shows the tools that person can open).
 
 | Address | Tool | Who sees it |
 |---|---|---|
 | `/crm/` | **Concierge CRM**: Meisters (dealer contacts), conversations log, follow ups, nominated guests per Meister, analytics, guest map report | Admin and Full access only |
-| `/profiles/` | **Applicants CRM** (called Applicant Profiles before Dec 2026; the URL and code still say `profiles`): applicant interview form and Buyer Profile PDF, **Inquiries**, **Level 3 Data**, analytics, inquiry map report, notifications, Account / Team and access | Everyone, including clients |
-| `/dashboard/` | **Guest Dashboard** (Rob's buyer list dashboard, being built in steps): the FileMaker (GIH) buyer list, Levels 1 to 3. Rob's screens ported as they were (Overview, Trends, Geography, People, PDF). Its own tables (`dashboard_imports`, `dashboard_records` = one row per export row, as jsonb); shares no guest data with the other two tools, except the Level 3 hand off below | Admins, plus anyone with the Guest Dashboard box ticked (`profiles.dashboard_access`, checked by `has_dashboard_access()`) |
+| `/profiles/` | **Guest Tracker** (called Applicant Profiles, then Applicants CRM, before Dec 2026; the URL and code still say `profiles`): applicant interview form and Buyer Profile PDF, **Inquiries**, **Level 3 Data**, analytics, inquiry map report, notifications, Account / Team and access | Everyone, including clients |
+| `/dashboard/` | **Sales Dashboard** (called Guest Dashboard before Dec 2026; Rob's buyer list dashboard, being built in steps; the URL and code still say `dashboard`): the FileMaker (GIH) buyer list, Levels 1 to 3. Rob's screens ported as they were (Overview, Trends, Geography, People, PDF). Its own tables (`dashboard_imports`, `dashboard_records` = one row per export row, as jsonb); shares no guest data with the other two tools, except the Level 3 hand off below | Admins, plus anyone with the Sales Dashboard box ticked (`profiles.dashboard_access`, checked by `has_dashboard_access()`) |
 
-Access (Applicants CRM → Account → Team and access, admins only) is shown as a checkbox per tool for each user: Admin, Concierge CRM, Applicants CRM (everyone, locked) and Guest Dashboard. Behind the first two are the access levels: **Admin** (everything, deletes, manages users, resets passwords), **Full access** (Concierge CRM and Applicants CRM), **Applicants CRM only** (shown as level `profiles` in code; clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Applicants CRM calls returns Meister details only when `has_crm_access()` is true.
+Access (Guest Tracker → Account → Team and access, admins only) is shown as a checkbox per tool for each user: Admin, Concierge CRM, Guest Tracker (everyone, locked) and Sales Dashboard. Behind the first two are the access levels: **Admin** (everything, deletes, manages users, resets passwords), **Full access** (Concierge CRM and Guest Tracker), **Guest Tracker only** (shown as level `profiles` in code; clients: Applicants, Inquiries, Level 3 Data, Analytics; no CRM). Client users must never see CRM data: the database enforces this (see Security), and any RPC that Guest Tracker calls returns Meister details only when `has_crm_access()` is true.
 
 ## Stack and deploying
 * Plain HTML, CSS and JavaScript ES modules. No framework, no build step, no npm. Hash routing (`#/meister/<id>`, `#/inquiries/<id>`, ...).
@@ -40,17 +42,17 @@ crm/index.html, css/, js/
   js/api.js                  every CRM database call
   js/guestmap.js             CRM guest map / 2 page PDF report (guestmap-legacy.js = the old heat map, kept)
   js/export.js, import-export.js   Excel export / old CRM import
-dashboard/index.html, css/, js/  Guest Dashboard: js/app.js sign in + access check, js/buyerlist.js Rob's screens and
+dashboard/index.html, css/, js/  Sales Dashboard: js/app.js sign in + access check, js/buyerlist.js Rob's screens and
                              counting (ported from his file) plus the import cleaning, js/api.js database calls;
                              css/buyerlist.css Rob's look, css/dashboard.css site additions
 profiles/index.html, css/, js/
-  js/app.js                  every Applicants CRM screen (applicants list, interview form, inquiries, Level 3 Data
+  js/app.js                  every Guest Tracker screen (applicants list, interview form, inquiries, Level 3 Data
                              and its Excel import, analytics, notifications, account, team and access)
-  js/api.js                  every Applicants CRM database call (fetchAll pages past Supabase's 1000 row cap)
+  js/api.js                  every Guest Tracker database call (fetchAll pages past Supabase's 1000 row cap)
   js/outputs.js              text summary + Buyer Profile PDF  (DO NOT CHANGE, see rules)
   js/inquirymap.js           Inquiries / Level 3 map report (2 page PDF)
   js/geo.js                  ZIP → location helpers
-sql/schema.sql               Applicants CRM tables (applicants, inquiries, ...)
+sql/schema.sql               Guest Tracker tables (applicants, inquiries, ...)
 sql/crm_schema.sql           CRM tables and every later feature block
 sql/crm_import.sql           one time import of the old CRM (already done)
 supabase/functions/admin-users/index.ts   Edge Function: create logins, reset passwords (admins only)
@@ -69,7 +71,7 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 * Test SQL against a local Postgres when you can.
 
 **Security:**
-* RLS is on for every table. CRM tables also carry a restrictive policy `crm_access_only` using `public.has_crm_access()`, so Applicants CRM only users get nothing from them even if the front end asks.
+* RLS is on for every table. CRM tables also carry a restrictive policy `crm_access_only` using `public.has_crm_access()`, so Guest Tracker only users get nothing from them even if the front end asks.
 * Cross tool lookups are `security definer` functions that check `auth.uid()` / `has_crm_access()` and null out Meister details for clients (`meister_guest_matches`, `inquiry_guest_links`, ...). Revoke execute from `anon` on new functions.
 * The Supabase **service role key** lives only in the Edge Function's environment and in the `grc-backups` repo secret. Never put it in this repo, the front end, or a chat.
 
@@ -91,15 +93,15 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 * Interface wording: short, plain, few hyphens; match the existing dark GR look (CSS variables at the top of each `styles.css`). The client sees these pages, so keep it clean and professional.
 
 ## Testing before pushing
-* `./dev/test-server.sh` serves a copy of both apps on http://localhost:8770 with `dev/fake-supabase.js` standing in for the database (data lives in the browser's localStorage under `fakedb`). Use `?u=u1` (admin), `?u=u2` (full access), `?u=u3` (client, Applicants CRM only). Seed data with `localStorage.setItem("fakedb", JSON.stringify({...}))`. Playwright with Chromium works well against it for click throughs and screenshots.
+* `./dev/test-server.sh` serves a copy of both apps on http://localhost:8770 with `dev/fake-supabase.js` standing in for the database (data lives in the browser's localStorage under `fakedb`). Use `?u=u1` (admin), `?u=u2` (full access), `?u=u3` (client, Guest Tracker only). Seed data with `localStorage.setItem("fakedb", JSON.stringify({...}))`. Playwright with Chromium works well against it for click throughs and screenshots.
 * The fake database doesn't run SQL triggers or most RPCs. When a feature depends on a new RPC, add a small emulation for it in `dev/fake-supabase.js` and test the real SQL in Postgres.
 * Never test against the live site's data with made up records.
 * Show the person a screenshot of anything visual before or right after pushing.
 
-## Merging Rob's tracking tool into this site (now Guest Dashboard, in progress)
-Decided Dec 2026: it is its own tool, **Guest Dashboard** at `/dashboard/`, with its own per user access, and no data links to the CRM or Applicants CRM for now. Rob's HTML and FileMaker exports hold personal data (and Acxiom household estimates): never commit them or any export to this repo. Data comes in through the admin only Import export button (browser side xlsx read) into `dashboard_records`. The import drops everyone with RTDFlag = Y and leaves out phones, street addresses, Acxiom income / net worth / home value / affordability, and the deceased / prison / profanity / dispute flags (`DROP_KEY` in buyerlist.js). Each import replaces the whole list; new rows go in before old ones are deleted. Rob's named Toyota/agency people list is not in the code (public repo).
-* **Level 3 hand off (Dec 2026, Logan):** after a Guest Dashboard import, the admin is asked to send everyone who reached Level 3 (not test, not Toyota/agency) to Applicants CRM → Level 3 Data. It passes name, email, phone, ZIP and first Level 3 date through `localStorage` key `grc-l3-handoff` (removed as soon as it's read) and opens `#/level3/import`, which runs the normal Level 3 import on them (same matching, review, Import button, undo). Re-sending is safe: people already there are matched and skipped.
-* **Reopening that review (Dec 2026, Logan):** each Guest Dashboard import also saves its Level 3 list in `level3_handoffs`, and the Same person / Different person choices made in review go in `level3_decisions` (key = email, or name + ZIP + phone). Admins and Guest Dashboard users see **Review Guest Dashboard list** on Level 3 Data (and a banner on the import page) until nothing is left to review, so someone other than the uploader can do the merges later. Reopening reruns the normal matching; people already imported are skipped, earlier choices are not asked again. Undoing an import forgets its choices.
+## Merging Rob's tracking tool into this site (now Sales Dashboard, in progress)
+Decided Dec 2026: it is its own tool, **Sales Dashboard** at `/dashboard/`, with its own per user access, and no data links to the CRM or Guest Tracker for now. Rob's HTML and FileMaker exports hold personal data (and Acxiom household estimates): never commit them or any export to this repo. Data comes in through the admin only Import export button (browser side xlsx read) into `dashboard_records`. The import drops everyone with RTDFlag = Y and leaves out phones, street addresses, Acxiom income / net worth / home value / affordability, and the deceased / prison / profanity / dispute flags (`DROP_KEY` in buyerlist.js). Each import replaces the whole list; new rows go in before old ones are deleted. Rob's named Toyota/agency people list is not in the code (public repo).
+* **Level 3 hand off (Dec 2026, Logan):** after a Sales Dashboard import, the admin is asked to send everyone who reached Level 3 (not test, not Toyota/agency) to Guest Tracker → Level 3 Data. It passes name, email, phone, ZIP and first Level 3 date through `localStorage` key `grc-l3-handoff` (removed as soon as it's read) and opens `#/level3/import`, which runs the normal Level 3 import on them (same matching, review, Import button, undo). Re-sending is safe: people already there are matched and skipped.
+* **Reopening that review (Dec 2026, Logan):** each Sales Dashboard import also saves its Level 3 list in `level3_handoffs`, and the Same person / Different person choices made in review go in `level3_decisions` (key = email, or name + ZIP + phone). Admins and Sales Dashboard users see **Review Sales Dashboard list** on Level 3 Data (and a banner on the import page) until nothing is left to review, so someone other than the uploader can do the merges later. Reopening reruns the normal matching; people already imported are skipped, earlier choices are not asked again. Undoing an import forgets its choices.
 
 Original suggested approach:
 Rob has a separate HTML tool with a more detailed breakdown of the program, built from this CRM's design, so it shares the same look and layout. The plan is to bring it into this site. Suggested approach:

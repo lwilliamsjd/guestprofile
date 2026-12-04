@@ -98,7 +98,7 @@ export function buildInquiryMapReport(inquiries, opts = {}) {
         ${unmapped.length ? `<p class="mut small">${unmapped.length} inquir${unmapped.length === 1 ? "y has" : "ies have"} no ZIP and ${unmapped.length === 1 ? "is" : "are"} not on the map.</p>` : ""}
       </aside>
     </div>
-    <footer class="ft"><span>From ${mixed ? "Inquiries and Level 3 Data" : webOnly ? "Level 3 Data" : "the Inquiries list"} in Applicants CRM. Counts only, no names or contact details.</span><span>Page 1 / 2</span></footer>
+    <footer class="ft"><span>From ${mixed ? "Inquiries and Level 3 Data" : webOnly ? "Level 3 Data" : "the Inquiries list"} in Guest Tracker. Counts only, no names or contact details.</span><span>Page 1 / 2</span></footer>
   </section>`;
 
   const page2 = `
