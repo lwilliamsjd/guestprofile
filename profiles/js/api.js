@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041507";
+import { supabase } from "./supabase-client.js?v=202612041527";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -399,8 +399,15 @@ export async function inquiryGuestLinks(inquiryId) {
 // Meister guests linked to an applicant profile, with their Meister and dealership. Only Concierge CRM
 // users can read guests (RLS), so this is empty for everyone else.
 export async function applicantGuestLinks() {
-  const { data, error } = await supabase.from("guests").select("applicant_id, meister_id, guest_status, vip, gih_level3, meisters(name, dealership, deleted_at)").not("applicant_id", "is", null);
+  const { data, error } = await supabase.from("guests").select("applicant_id, meister_id, guest_status, vip, gih_level3, email, meisters(name, dealership, deleted_at)").not("applicant_id", "is", null);
   return error ? [] : (data || []).filter((g) => g.meisters && !g.meisters.deleted_at);
+}
+// GIH levels (1, 2, 3) each email reached in the Sales Dashboard buyer list, for the Pipeline.
+// { rows: [{ email, levels }], missing: true } until the PIPELINE GIH LEVELS SQL is run.
+export async function pipelineGihLevels() {
+  const { data, error } = await supabase.rpc("pipeline_gih_levels");
+  if (error) return { rows: [], missing: /pipeline_gih_levels|function|schema cache/i.test(error.message || "") };
+  return { rows: data || [], missing: false };
 }
 // Entries that share an email with another entry (merged automatically). Empty until the SQL is run.
 export async function inquiryEmailSiblings() {

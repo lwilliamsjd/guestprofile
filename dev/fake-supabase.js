@@ -94,6 +94,8 @@ function rpc(name, a) {
     save(d); return { data: r, error: null };
   }
   if (name === "inquiry_email_siblings") { const out = []; const inq = d.inquiries || []; for (const a2 of inq) for (const b2 of inq) if (a2.id !== b2.id && a2.email && String(a2.email).toLowerCase() === String(b2.email || "").toLowerCase()) out.push({ inquiry_id: a2.id, sibling_id: b2.id, sibling_source: b2.source || "direct", sibling_name: b2.name }); return { data: out, error: null }; }
+  // Pipeline GIH levels: seed d.pipeline_gih = [{ email, levels }] (the real one reads the Sales Dashboard buyer list)
+  if (name === "pipeline_gih_levels") { if (!d.pipeline_gih) return { data: null, error: { message: "Could not find the function public.pipeline_gih_levels in the schema cache" } }; return { data: d.pipeline_gih, error: null }; }
   if (name === "inquiry_guest_links") {
     const out = [];
     for (const g of liveGuests()) { const m = d.meisters.find((x) => x.id === g.meister_id); for (const i of d.inquiries || []) {

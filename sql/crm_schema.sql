@@ -1940,3 +1940,36 @@ begin
 end $$;
 revoke all on level3_handoffs, level3_decisions from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- PIPELINE: GIH LEVELS FROM THE SALES DASHBOARD BUYER LIST (Dec 2026, Rob)
+-- Guest Tracker → Pipeline shows which GIH profile levels (1, 2, 3) each person has done.
+-- Level 3 Data entries only carry Level 3 (the hand off sends just that), so this reads the
+-- levels each email reached in the current Sales Dashboard buyer list, classified the same way
+-- as the dashboard (L3 first, then L2, then L1, per record). Returns levels only, and only for
+-- emails already in Guest Tracker (inquiries) or on a Meister's guest list. Read only.
+-- Safe to run more than once.
+-- ============================================================
+create or replace function public.pipeline_gih_levels()
+returns table (email text, levels smallint[])
+language sql security definer stable set search_path = public as $$
+  with cur as (
+    select r.rec from dashboard_records r join dashboard_imports i on i.id = r.import_id
+     where i.undone_at is null and i.completed_at is not null
+  ), lv as (
+    select lower(trim(rec->>'em')) as em,
+           case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+                when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+                when t ~* '(handraiser|LWLX60001680)' then 1 end::smallint as l
+      from (select rec, coalesce(rec->>'camp', '') || ' ' || coalesce(rec->>'cc', '') as t from cur) x
+  ), wanted as (
+    select lower(trim(email)) as em from inquiries where coalesce(trim(email), '') <> ''
+    union select lower(trim(email)) from guests where coalesce(trim(email), '') <> ''
+  )
+  select lv.em, array_agg(distinct lv.l order by lv.l)
+    from lv join wanted w on w.em = lv.em
+   where auth.uid() is not null and lv.l is not null
+   group by lv.em;
+$$;
+revoke execute on function public.pipeline_gih_levels() from anon;
+notify pgrst, 'reload schema';

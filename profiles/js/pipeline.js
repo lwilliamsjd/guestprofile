@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041507";
+import { GRGT_LOGO } from "./logo.js?v=202612041527";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -49,7 +49,10 @@ function dealerFrom(links, fallback, fallbackKind) {
 
 // applicants, inquiries: raw rows. appGuests: guests rows with applicant_id (CRM users only).
 // inqLinks: inquiry_guest_links() rows.
-export function assemblePipeline({ applicants = [], inquiries = [], appGuests = [], inqLinks = [] }) {
+export function assemblePipeline({ applicants = [], inquiries = [], appGuests = [], inqLinks = [], gihLevels = [] }) {
+  // GIH levels reached in the Sales Dashboard buyer list, by email (Level 3 Data entries only carry Level 3)
+  const gihByEmail = new Map(gihLevels.map((g) => [low(g.email), (g.levels || []).map(Number)]));
+  const gihOf = (...emails) => emails.flatMap((e) => gihByEmail.get(low(e)) || []);
   const linksByInq = new Map();
   inqLinks.forEach((l) => { if (!linksByInq.has(l.inquiry_id)) linksByInq.set(l.inquiry_id, []); linksByInq.get(l.inquiry_id).push(l); });
   const inqByApp = new Map();
@@ -58,7 +61,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   appGuests.forEach((g) => {
     if (!g.applicant_id) return;
     if (!guestsByApp.has(g.applicant_id)) guestsByApp.set(g.applicant_id, []);
-    guestsByApp.get(g.applicant_id).push({ meister_id: g.meister_id, meister_name: g.meisters?.name || "", dealership: g.meisters?.dealership || "", guest_status: g.guest_status || "", vip: !!g.vip, gih3: !!g.gih_level3 });
+    guestsByApp.get(g.applicant_id).push({ email: g.email || "", meister_id: g.meister_id, meister_name: g.meisters?.name || "", dealership: g.meisters?.dealership || "", guest_status: g.guest_status || "", vip: !!g.vip, gih3: !!g.gih_level3 });
   });
 
   const app = applicants.map((a) => {
@@ -71,7 +74,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
       dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner,
-      gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : [])])].map(Number).sort(),
+      gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
       timing: has(a.target_quarter) ? String(a.target_quarter).trim() : "",
@@ -85,7 +88,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),
     vip: !!q.vip, ag: !!(q.vip && q.ag_approved), handler: String(q.handler || "").trim(), dnc: !!(q.vip && q.do_not_contact),
-    existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : [])])].map(Number).sort(),
+    existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
     dealer: dealerFrom(linksByInq.get(q.id) || [], q.closest_dealer, "nearest"),
     method: q.method || "", referred: String(q.referred_by || "").trim(), response: q.customer_response || "",
     timing: has(q.purchase_timeframe) ? String(q.purchase_timeframe).trim() : "",
