@@ -1,7 +1,7 @@
 // Sales Dashboard: the third tool (Rob's buyer list dashboard). Same login as the CRM and
 // Guest Tracker, but its own data and its own access (Team and access → Sales Dashboard).
 // This file signs the person in and checks access, then loads the screens (buyerlist.js).
-import * as api from "./api.js?v=202612041545";
+import * as api from "./api.js?v=202612041549";
 
 const gate = document.getElementById("gate");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -46,7 +46,7 @@ async function boot() {
   gate.hidden = true; gate.innerHTML = "";
   document.getElementById("topbar").hidden = false;
   document.getElementById("view").hidden = false;
-  await import("./buyerlist.js?v=202612041545");
+  await import("./buyerlist.js?v=202612041549");
 }
 
 // Never await Supabase calls inside the auth callback (supabase-js holds its lock); defer instead.

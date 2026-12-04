@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041545";
+import { GRGT_LOGO } from "./logo.js?v=202612041549";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -73,7 +73,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: qs.some((q) => q.me_list),
+      dnc: qs.some((q) => q.do_not_contact), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: false,
       gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
@@ -88,7 +88,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),
     vip: !!q.vip, ag: !!(q.vip && q.ag_approved), handler: String(q.handler || "").trim(), dnc: !!(q.vip && q.do_not_contact),
-    lfa: !!q.lfa_owner, me: !!q.me_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
+    lfa: !!q.lfa_owner, me: stage === "inq" && !!q.me_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
     dealer: dealerFrom(linksByInq.get(q.id) || [], q.closest_dealer, "nearest"),
     method: q.method || "", referred: String(q.referred_by || "").trim(), response: q.customer_response || "",
     timing: has(q.purchase_timeframe) ? String(q.purchase_timeframe).trim() : "",
@@ -138,17 +138,23 @@ const fmtD = (d) => (d ? new Date(String(d).slice(0, 10) + "T12:00:00").toLocale
 const pctS = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 const recOf = (k) => RECS.find((r) => r.key === k) || RECS[3];
 
+// Tags in order of importance, so a narrow cell trims the least important. LFA Owner shows on every
+// stage; ME List only on Inquiries (r.me is only set there).
+// When the full labels won't fit the cell (about 160px), they shorten (AG, ME, LFA, DNC) instead of being cut off.
 function tags(r) {
   const t = [];
-  if (r.vip) t.push(`<span class="tg vip">VIP</span>`);
-  if (r.ag) t.push(`<span class="tg ag">AG Approved</span>`);
-  if (r.dnc) t.push(`<span class="tg dnc">Do not contact</span>`);
-  if (r.lfa) t.push(`<span class="tg lfa">LFA Owner</span>`);
-  if (r.me) t.push(`<span class="tg me">ME List</span>`);
-  if (r.le) t.push(`<span class="tg le">Launch Ed.</span>`);
-  if (r.existing) t.push(`<span class="tg">Toyota/Lexus owner</span>`);
-  return t.join("");
+  if (r.vip) t.push(["vip", "VIP", "VIP"]);
+  if (r.me) t.push(["me", "ME List", "ME"]);
+  if (r.lfa) t.push(["lfa", "LFA Owner", "LFA"]);
+  if (r.ag) t.push(["ag", "AG Approved", "AG"]);
+  if (r.dnc) t.push(["dnc", "Do not contact", "DNC"]);
+  if (r.le) t.push(["le", "Launch Ed.", "LE"]);
+  if (r.existing) t.push(["", "Toyota/Lexus owner", "T/L owner"]);
+  const width = (i) => t.reduce((w, x) => w + x[i].length * 6.4 + 15, 0);
+  const i = width(1) > 160 ? 2 : 1;
+  return t.map((x) => `<span class="tg ${x[0]}"${i === 2 ? ` title="${x[1]}"` : ""}>${x[i]}</span>`).join("");
 }
+export const TAG_KEY = "AG = AG Approved · ME = ME List · LFA = LFA Owner · DNC = Do not contact";
 // GIH profile levels done: three boxes, filled when that level is complete
 const gihCell = (r) => (r.gih.length ? `<span class="gl">${[1, 2, 3].map((n) => `<i class="${r.gih.includes(n) ? "on" : ""}">${n}</i>`).join("")}</span>` : `<span class="mut">—</span>`);
 function dealerCell(d) {
@@ -172,17 +178,17 @@ const COLS = {
   ],
   inq: [
     { h: "Name", w: 150, c: (r) => `<b>${esc(r.name)}</b>` },
-    { h: "Location", w: 105, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
-    { h: "Dealer relationship", w: 190, c: (r) => dealerCell(r.dealer) },
-    { h: "Tags", w: 125, c: tags },
+    { h: "Location", w: 100, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
+    { h: "Dealer relationship", w: 165, c: (r) => dealerCell(r.dealer) },
+    { h: "Tags", w: 175, c: tags },
     { h: "GIH", w: 60, c: gihCell },
-    { h: "Toyota contact", w: 95, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
-    { h: "How", w: 106, c: (r) => `${esc(r.method)}${r.referred ? `<span class="mut"> · ${esc(r.referred)}</span>` : ""}` },
+    { h: "Toyota contact", w: 100, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
+    { h: "How", w: 100, c: (r) => `${esc(r.method)}${r.referred ? `<span class="mut"> · ${esc(r.referred)}</span>` : ""}` },
     { h: "Timing", w: 68, c: (r) => esc(r.timing) || `<span class="mut">—</span>` },
     { h: "Received", w: 54, c: (r) => esc(fmtD(r.date)) },
   ],
   l3: [
-    { h: "Name", w: 124, c: (r) => `<b>${esc(r.name)}</b>${r.vip ? ` <span class="tg vip">VIP</span>` : ""}` },
+    { h: "Name", w: 124, c: (r) => `${r.vip ? `<span class="tg vip">VIP</span>` : ""}${r.lfa ? `<span class="tg lfa" title="LFA Owner">LFA</span>` : ""}<b>${esc(r.name)}</b>` },
     { h: "Location", w: 88, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
     { h: "Dealer", w: 116, c: (r) => dealerCell(r.dealer) },
     { h: "GIH", w: 56, c: gihCell },
@@ -251,9 +257,9 @@ export function buildPipelineReport(P, opts = {}) {
 
   // ---- section pages
   const legend = {
-    app: `<span class="lg"><i class="rd" style="background:${RECS[0].color}"></i>Green = Approve</span><span class="lg"><i class="rd" style="background:${RECS[1].color}"></i>Yellow = Waitlist</span><span class="lg"><i class="rd" style="background:${RECS[2].color}"></i>Red = Decline</span><span class="lg"><i class="rd" style="background:${RECS[3].color}"></i>Not set</span>`,
-    inq: `Sorted AG Approved, then VIP, then name`,
-    l3: `Newest Level 3 first · Nearest = closest participating dealer by ZIP, not a relationship`,
+    app: `<span class="lg"><i class="rd" style="background:${RECS[0].color}"></i>Green = Approve</span><span class="lg"><i class="rd" style="background:${RECS[1].color}"></i>Yellow = Waitlist</span><span class="lg"><i class="rd" style="background:${RECS[2].color}"></i>Red = Decline</span><span class="lg"><i class="rd" style="background:${RECS[3].color}"></i>Not set</span><br><span class="mut">Short tags: ${TAG_KEY}</span>`,
+    inq: `${P.inq.some((r) => r.me) ? `<span class="tg me">ME List</span> ${P.inq.filter((r) => r.me).length} · ` : ""}Sorted AG Approved, then VIP, then name<br><span class="mut">Short tags: ${TAG_KEY}</span>`,
+    l3: `Newest Level 3 first${P.l3.some((r) => r.lfa) ? ` · <span class="tg lfa">LFA</span> LFA Owner` : ""}<br><span class="mut">Nearest = closest participating dealer by ZIP, not a relationship</span>`,
   };
   const table = (key, rows) => `<table class="t list"><colgroup>${COLS[key].map((c) => `<col style="width:${c.w}px">`).join("")}</colgroup><thead><tr>${COLS[key].map((c) => `<th>${c.h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${COLS[key].map((c) => `<td>${c.c(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   STAGES.forEach((s) => {
