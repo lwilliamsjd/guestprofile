@@ -34,6 +34,8 @@ a{color:var(--red)}
 
 /* cards, tiles and buttons as in the other tools */
 .card,.tile,.fbar{background:var(--panel);border-color:var(--border);border-radius:12px}
+/* light PDF report: tiles use --panel, so give it the light values too (otherwise dark tiles with dark numbers) */
+.rp.light{--panel:#FFFFFF;--panel-2:#F6F6F7;--panel-3:#EDEDF0;--border-strong:#D4D4D8;--grey:#52525B;--grey-dim:#71717A}
 .card{padding:20px}
 .tile{border-radius:10px;padding:12px 14px}
 .btn{border:1px solid var(--border);background:var(--panel-2);color:var(--text);padding:9px 15px;border-radius:7px;font-size:13px;font-weight:600;line-height:1}

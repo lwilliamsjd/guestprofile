@@ -1,7 +1,7 @@
 // Every Guest Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Applicants CRM, except the
 // Level 3 hand off list (level3_handoffs) that Applicants CRM → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612041437";
+import { supabase } from "./supabase-client.js?v=202612041411";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
 export const signOut = () => { clearCache(); return supabase.auth.signOut(); };
