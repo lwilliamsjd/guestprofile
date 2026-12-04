@@ -58,15 +58,19 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612032147";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612032147";
-import { exportToExcel } from "./export.js?v=202612032147";
-import { wireImport } from "./import-export.js?v=202612032147";
+} from "./api.js?v=202612041437";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612041437";
+import { exportToExcel } from "./export.js?v=202612041437";
+import { wireImport } from "./import-export.js?v=202612041437";
 
 const app = document.getElementById("app");
 let currentProfile = null;
 let unsubscribeRealtime = null;
 let myDueCount = 0;
+// list searches redraw the list, so they wait for a short pause in typing
+// instead of redrawing on every key (that made the first letters lag)
+let typingTimer;
+const afterTyping = (fn, ms = 200) => { clearTimeout(typingTimer); typingTimer = setTimeout(fn, ms); };
 let myUnread = []; // [{id, meister_id}] unread notifications for the signed-in user
 let categories = []; // question categories (all, including retired)
 const activeCategories = () => categories.filter((c) => c.active);
@@ -730,7 +734,7 @@ async function renderDashboard(route, seq) {
     if (totalLabel) totalLabel.textContent = filtered ? "Total · filtered" : "Total";
   }
 
-  searchInput.addEventListener("input", () => { dashState.q = searchInput.value; draw(); });
+  searchInput.addEventListener("input", () => { dashState.q = searchInput.value; afterTyping(() => searchInput.isConnected && draw()); });
   statusFilter.addEventListener("change", () => { dashState.status = statusFilter.value; syncKpis(); draw(); });
   conciergeFilter.addEventListener("change", () => { dashState.concierge = conciergeFilter.value; draw(); });
   container.querySelectorAll(".kpi, .today-more[data-status]").forEach((k) =>
@@ -944,7 +948,7 @@ async function renderActivity(route, seq) {
       .join("");
   };
 
-  document.getElementById("act-search").addEventListener("input", (e) => { actState.q = e.target.value; draw(); });
+  document.getElementById("act-search").addEventListener("input", (e) => { actState.q = e.target.value; afterTyping(() => e.target.isConnected && draw()); });
   document.getElementById("act-person").addEventListener("change", (e) => { actState.person = e.target.value; draw(); });
   document.getElementById("act-direction").addEventListener("change", (e) => { actState.direction = e.target.value; draw(); });
   document.getElementById("act-category").addEventListener("change", (e) => { actState.category = e.target.value; draw(); });
@@ -1626,7 +1630,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612032147");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612041437");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1646,7 +1650,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612032147");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612041437");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -2477,7 +2481,7 @@ async function renderDealershipsPage(route, seq) {
         </div>`).join("")
       : `<div class="empty-state">No dealerships match.</div>`;
   };
-  document.getElementById("dealer-search").addEventListener("input", (e) => { dealerState.q = e.target.value; draw(); });
+  document.getElementById("dealer-search").addEventListener("input", (e) => { dealerState.q = e.target.value; afterTyping(() => e.target.isConnected && draw()); });
   document.getElementById("dealer-sort").addEventListener("change", (e) => { dealerState.sort = e.target.value; draw(); });
   draw();
 }

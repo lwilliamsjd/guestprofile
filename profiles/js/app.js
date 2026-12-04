@@ -7,14 +7,14 @@ import {
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612032147";
+} from "./api.js?v=202612041437";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612032147";
-import { SUPABASE_URL } from "./config.js?v=202612032147";
+} from "./outputs.js?v=202612041437";
+import { SUPABASE_URL } from "./config.js?v=202612041437";
 
 const app = document.getElementById("app");
 
@@ -228,6 +228,10 @@ let dirty = false;
 let liveRefresh = null;     // current page's handler for teammate saves
 let presenceRefresh = null; // current page's handler for "who has what open"
 let editingMap = {};        // applicantId -> [teammate names] with that profile open
+// list searches redraw the whole list, so they wait for a short pause in typing
+// instead of redrawing on every key (that made the first letters lag on long lists)
+let typingTimer;
+const afterTyping = (fn, ms = 200) => { clearTimeout(typingTimer); typingTimer = setTimeout(fn, ms); };
 let flushHook = null;       // editor: start an autosave before leaving; returns true if it did
 let reconnectHook = null;   // editor: called when the connection comes back
 let pageCleanup = null;     // current page's teardown (timers, listeners)
@@ -560,7 +564,7 @@ async function renderList(seq) {
       </div>`;
 
     const q = main.querySelector("#q");
-    q.addEventListener("input", () => { listState.q = q.value; const pos = q.selectionStart; draw(); const n = main.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); });
+    q.addEventListener("input", () => { listState.q = q.value; afterTyping(() => { if (!q.isConnected) return; const pos = q.selectionStart; draw(); const n = main.querySelector("#q"); n.focus(); n.setSelectionRange(pos, pos); }); });
     main.querySelector("#f-status").addEventListener("change", (e) => { listState.status = e.target.value; draw(); });
     main.querySelector("#f-dealer").addEventListener("change", (e) => { listState.dealer = e.target.value; draw(); });
     main.querySelector("#f-flag").addEventListener("change", (e) => { listState.flag = e.target.value; draw(); });
@@ -2486,7 +2490,7 @@ async function renderInquiries(seq, src = "direct") {
           : `<div class="empty-state">${all.length ? (q || st.show ? "No inquiries match these filters." : st.view === "moved" ? "No inquiries have been moved to profiles yet." : "No open inquiries.") : src === "website" ? "Nothing imported yet. Use <b>Import Excel</b> with the daily website export." : "No inquiries yet. Add one with <b>New Inquiry</b> when a guest reaches out on their own."}</div>`}
       </div>`;
     const qi = main.querySelector("#inq-q");
-    qi.addEventListener("input", () => { st.q = qi.value; st.shown = 0; const pos = qi.selectionStart; draw(); const n = main.querySelector("#inq-q"); n.value = st.q; n.focus(); n.setSelectionRange(pos, pos); });
+    qi.addEventListener("input", () => { st.q = qi.value; st.shown = 0; afterTyping(() => { if (!qi.isConnected) return; const pos = qi.selectionStart; draw(); const n = main.querySelector("#inq-q"); n.value = st.q; n.focus(); n.setSelectionRange(pos, pos); }); });
     main.querySelector("#inq-show").addEventListener("change", (e) => { st.show = e.target.value; st.shown = 0; draw(); });
     main.querySelector("#inq-more")?.addEventListener("click", () => { st.shown = (st.shown || PAGE_ROWS) + PAGE_ROWS; draw(); });
     main.querySelector("#inq-all")?.addEventListener("click", () => { st.shown = 1e9; draw(); });
@@ -2780,7 +2784,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612032147");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041437");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3224,7 +3228,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612032147");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041437");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3328,7 +3332,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612032147");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041437");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
