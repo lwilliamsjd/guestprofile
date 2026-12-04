@@ -2061,3 +2061,11 @@ notify pgrst, 'reload schema';
 alter table inquiries add column if not exists lfa_owner boolean not null default false;
 alter table inquiries add column if not exists me_list boolean not null default false;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- DELIVERY OPTIONS ON MEISTER GUESTS (Dec 2026, Logan)
+-- Checkboxes on the guest card: Japan Factory / Fuji Experience, GREC Delivery,
+-- Local Track Delivery, Custom Delivery. Any number can be checked. Safe to run more than once.
+-- ============================================================
+alter table guests add column if not exists delivery_options text[] not null default '{}';
+notify pgrst, 'reload schema';

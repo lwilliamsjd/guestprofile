@@ -58,10 +58,10 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612041556";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612041556";
-import { exportToExcel } from "./export.js?v=202612041556";
-import { wireImport } from "./import-export.js?v=202612041556";
+} from "./api.js?v=202612042225";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612042225";
+import { exportToExcel } from "./export.js?v=202612042225";
+import { wireImport } from "./import-export.js?v=202612042225";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -89,6 +89,7 @@ const DIRECTIONS = ["Outbound", "Inbound"];
 const GUEST_STATUSES = ["Submitted", "Nominated", "Waitlist", "Denied", "Allocated", "Delivered"];
 const GUEST_PATH = ["Submitted", "Nominated", "Allocated", "Delivered"]; // the main journey; Waitlist and Denied branch off it
 const guestStatus = (g) => (GUEST_STATUSES.includes(g?.guest_status) ? g.guest_status : g?.guest_status === "Ordered" ? "Allocated" : "Submitted");
+const DELIVERY_OPTIONS = ["Japan Factory / Fuji Experience", "GREC Delivery", "Local Track Delivery", "Custom Delivery"];
 const GUEST_VARIANTS = ["GR GT"]; // future variants get added here once public
 const STALE_DAYS = 60; // no contact for this long = "stale" on the dashboard
 let team = []; // [{id, full_name, concierge}] for @mentions
@@ -1431,6 +1432,10 @@ async function renderAnalyticsPage(route, seq) {
   const tTop = meisters.filter((m) => tPerM.get(m.id)).map((m) => ({ ...m, n: tPerM.get(m.id), alloc: tg.filter((g) => g.meister_id === m.id && isAlloc(g)).length }))
     .sort((a, b) => b.n - a.n || b.alloc - a.alloc || a.name.localeCompare(b.name)).slice(0, 5);
   const tMeistersWith = meisters.filter((m) => tPerM.get(m.id)).length;
+  // delivery options picked on each guest card (Denied left out, like the area counts)
+  const tLive = tg.filter((g) => g._st !== "Denied");
+  const tDlv = DELIVERY_OPTIONS.map((o) => ({ key: o, items: tLive.filter((g) => (g.delivery_options || []).includes(o)) }));
+  const tDlvNone = tLive.filter((g) => !(g.delivery_options || []).length).length;
   // invite emails sent, as a share of every Level 3 guest
   const tL3 = tg.filter((g) => g.gih_level3), tL3Sent = tL3.filter((g) => g.invite_sent_at).length;
   const tL3Pct = tL3.length ? Math.round((tL3Sent / tL3.length) * 100) : 0;
@@ -1602,6 +1607,15 @@ async function renderAnalyticsPage(route, seq) {
             <div class="rank-list">${tTop.map((m, idx) => `
               <a href="#/meister/${m.id}" class="rank-row"><span class="rank-num">${idx + 1}</span><span class="rank-body"><span class="rank-name">${escapeHtml(m.name)}</span><span class="muted">${escapeHtml(m.dealership || "")}${m.state ? " · " + escapeHtml(m.state) : ""}${m.alloc ? ` · ${m.alloc} allocated` : ""}</span></span><span class="bar-val">${m.n}</span></a>`).join("")}</div>
           </div>
+        </div>
+        <div class="gc-dlv">
+          <div class="gc-sub">Delivery options <span class="muted">· a guest can have more than one · ${tDlvNone} with none picked</span></div>
+          <div class="bar-chart gc-dlv-bars">${tDlv.map((b) => `
+            <button class="bar-row drill" data-drill="tdlv:${escapeAttr(b.key)}">
+              <span class="bar-label">${escapeHtml(b.key)}</span>
+              <span class="bar-track"><span class="bar-fill" style="width:${(b.items.length / Math.max(1, ...tDlv.map((x) => x.items.length))) * 100}%"></span></span>
+              <span class="bar-val">${b.items.length}</span>
+            </button>`).join("")}</div>
         </div>` : `<div class="empty-state">No guests tracked yet. Add guests on the Guests tab of a Meister and they'll show up here.</div>`}
       </div>
 
@@ -1630,7 +1644,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612041556");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612042225");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1650,7 +1664,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612041556");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612042225");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -1671,7 +1685,7 @@ async function renderAnalyticsPage(route, seq) {
 
   // ---- drawer (drill-down) ----
   const allGuests = d.guests.filter((g) => conciergeOk(concOf(g.meisters)));
-  const ctx = { tg, tRegions, isAlloc, gRegions, gBuckets, gMissing: meisters.filter((m) => m.guest_estimate == null), quiet, soldAll, deliveredAll, awaiting, ints, meisters, guests, allGuests, delivered, fus, series, salesSeries, deliverySeries, buckets, loggerName, byCat, history, heat };
+  const ctx = { tg, tRegions, tDlv, isAlloc, gRegions, gBuckets, gMissing: meisters.filter((m) => m.guest_estimate == null), quiet, soldAll, deliveredAll, awaiting, ints, meisters, guests, allGuests, delivered, fus, series, salesSeries, deliverySeries, buckets, loggerName, byCat, history, heat };
   function renderDrawer() {
     let root = document.getElementById("drawer-root");
     if (!root) { root = document.createElement("div"); root.id = "drawer-root"; document.body.appendChild(root); }
@@ -1771,16 +1785,16 @@ function drillContent(key, ctx) {
         csv: { name: "level3-invite-emails.csv", rows: rows.map((g) => ({ Guest: g.guest_name, VIP: g.vip ? "Yes" : "", Status: g._st, Meister: g._m?.name || "", Email: g.email || "", "Invite Email Sent": g.invite_sent_at ? "Yes" : "No", "Sent At": g.invite_sent_at ? fmtDateTime(g.invite_sent_at) : "", "Sent By": g.invite_sent_by_name || "" })) },
       };
     }
-    case "tregion": case "tstatus": {
-      const rows = kind === "tregion" ? (ctx.tRegions.find((r) => r.key === arg)?.items || [])
+    case "tregion": case "tstatus": case "tdlv": {
+      const rows = kind === "tregion" ? (ctx.tRegions.find((r) => r.key === arg)?.items || []) : kind === "tdlv" ? (ctx.tDlv.find((r) => r.key === arg)?.items || [])
         : arg === "all" ? ctx.tg : arg === "alloc" ? ctx.tg.filter(ctx.isAlloc) : ctx.tg.filter((g) => g._st === arg);
-      const title = kind === "tregion" ? `Nominated guests — ${arg}` : arg === "all" ? "All tracked guests" : arg === "alloc" ? "Allocated and delivered" : `${arg} guests`;
+      const title = kind === "tregion" ? `Nominated guests — ${arg}` : kind === "tdlv" ? `Delivery option: ${arg}` : arg === "all" ? "All tracked guests" : arg === "alloc" ? "Allocated and delivered" : `${arg} guests`;
       const order = { Delivered: 0, Allocated: 1, Nominated: 2, Waitlist: 3, Submitted: 4, Denied: 5 };
       const sorted = rows.slice().sort((a, b) => order[a._st] - order[b._st] || String(a.guest_name).localeCompare(String(b.guest_name)));
       return {
         title, sub: `${rows.length} ${rows.length === 1 ? "guest" : "guests"}`,
         html: rows.length ? `<div class="mini-list">${sorted.map((g) => `<a href="#/meister/${g.meister_id}" class="mini-row"><span>${escapeHtml(g.guest_name)}${g.vip ? ` <span class="guest-vip">${I.star}VIP</span>` : ""}<span class="muted"> · via ${escapeHtml(g._m?.name || "")}${g._m?.dealership ? ` (${escapeHtml(g._m.dealership)})` : ""}</span></span><span class="guest-pill gs-${slug(g._st)}">${escapeHtml(g._st)}</span></a>`).join("")}</div>` : `<div class="empty-state">No guests here.</div>`,
-        csv: { name: slug(title) + ".csv", rows: sorted.map((g) => ({ Guest: g.guest_name, VIP: g.vip ? "Yes" : "", Status: g._st, Meister: g._m?.name || "", Dealership: g._m?.dealership || "", State: g._m?.state || "", "Order Date": g.purchase_date || "", "Delivery Month": g.delivery_date ? String(g.delivery_date).slice(0, 7) : "" })) },
+        csv: { name: slug(title) + ".csv", rows: sorted.map((g) => ({ Guest: g.guest_name, VIP: g.vip ? "Yes" : "", Status: g._st, Meister: g._m?.name || "", Dealership: g._m?.dealership || "", State: g._m?.state || "", "Order Date": g.purchase_date || "", "Delivery Month": g.delivery_date ? String(g.delivery_date).slice(0, 7) : "", "Delivery Options": (g.delivery_options || []).join("; ") })) },
       };
     }
     case "gregion": case "gbucket": case "gmissing": {
@@ -3687,6 +3701,7 @@ function renderGuestsTab(guests, hist = [], apps = [], allNames = []) {
               <div class="g-wide"><dt>Inquiry</dt><dd class="g-inqd">${guestInquiryHtml(g)}</dd></div>
               <div class="g-wide"><dt>Profile</dt><dd class="g-prof">${guestProfileHtml(g, appById.get(g.applicant_id))}</dd></div>
               <div class="g-wide"><dt>Build</dt><dd>${guestBuildHtml(g)}</dd></div>
+              ${(g.delivery_options || []).length ? `<div class="g-wide"><dt>Delivery Options</dt><dd><div class="gb-specs">${g.delivery_options.map((d) => `<span class="gb-chip">${escapeHtml(d)}</span>`).join("")}</div></dd></div>` : ""}
               ${g.notes ? `<div class="g-wide"><dt>Notes</dt><dd class="g-notes">${escapeHtml(g.notes)}</dd></div>` : ""}
             </dl>
             <footer class="muted g-foot">Added by ${escapeHtml(g.created_by_name || "—")} · ${fmtDate(g.created_at)}</footer>
@@ -3784,6 +3799,7 @@ function guestState(prefix, existing, app) {
   if (!guestEdit[prefix]) guestEdit[prefix] = {
     spec_tags: (Array.isArray(existing?.spec_tags) ? existing.spec_tags : []).map((t) => ({ label: t.label })),
     launch_edition: !!existing?.launch_edition,
+    delivery_options: Array.isArray(existing?.delivery_options) ? [...existing.delivery_options] : [],
     applicant: existing?.applicant_id ? app || { id: existing.applicant_id, name: "Linked profile" } : null,
     pdf_path: existing?.pdf_path || null, pdf_name: existing?.pdf_name || null, newPdf: null,
     vip: !!existing?.vip,
@@ -3841,6 +3857,9 @@ function guestFormHtml(existing, app) {
         <span class="g-sec-actions"><label class="g-le ${st.launch_edition ? "on" : ""}"><input type="checkbox" data-gle ${st.launch_edition ? "checked" : ""} hidden /><span class="g-le-box">${I.check}</span>Launch Edition</label></span></div>
       ${st.launch_edition ? `<p class="muted g-le-note">Launch Edition is spec locked. Anything picked below is kept in case it's turned off.</p>` : ""}
       ${guestBuildPicker(st)}
+
+      <div class="g-sec">Delivery <span class="muted">Vehicle delivery options. Check any that apply.</span></div>
+      <div class="g-dlv">${DELIVERY_OPTIONS.map((d) => { const on = st.delivery_options.includes(d); return `<label class="g-le ${on ? "on" : ""}"><input type="checkbox" data-gdlv="${escapeAttr(d)}" ${on ? "checked" : ""} hidden /><span class="g-le-box">${I.check}</span>${escapeHtml(d)}</label>`; }).join("")}</div>
 
       <div class="g-sec">Notes</div>
       <div class="form-field"><textarea id="${p}notes" data-draft rows="3">${escapeHtml(dv(`${p}notes`, existing?.notes))}</textarea></div>
@@ -3934,6 +3953,10 @@ function wireGuestsTab(meister, guests = [], apps = [], allNames = []) {
     form.querySelector("[data-gvip]").addEventListener("click", () => { st.vip = !st.vip; redraw(); });
     form.querySelector("[data-ggih]").addEventListener("click", () => { st.gih3 = !st.gih3; redraw(); });
     form.querySelector("[data-gle]").addEventListener("change", (e) => { st.launch_edition = e.target.checked; redraw(); });
+    form.querySelectorAll("[data-gdlv]").forEach((c) => c.addEventListener("change", () => {
+      st.delivery_options = DELIVERY_OPTIONS.filter((d) => d === c.dataset.gdlv ? c.checked : st.delivery_options.includes(d));
+      redraw();
+    }));
     form.querySelectorAll(".gb-opt").forEach((b) => b.addEventListener("click", () => {
       const l = b.dataset.spec, cat = b.closest(".gb-cat").dataset.cat, at = st.spec_tags.findIndex((t) => t.label === l);
       if (at >= 0) st.spec_tags.splice(at, 1);
@@ -3993,6 +4016,8 @@ function wireGuestsTab(meister, guests = [], apps = [], allNames = []) {
         applicant_id: st.applicant?.id || null, pdf_path: st.pdf_path, pdf_name: st.pdf_name,
         email: g("email").toLowerCase() || null, zip: (g("zip").match(/\d{5}/) || [""])[0] || g("zip") || null, gih_level3: st.gih3,
       };
+      // only send delivery_options when it changed, so saves keep working before its SQL is run
+      if (st.delivery_options.join("|") !== (existing?.delivery_options || []).join("|")) fields.delivery_options = st.delivery_options;
       if (!fields.guest_name) return;
       const btn = form.querySelector("button[type=submit]");
       btn.disabled = true;
@@ -4010,7 +4035,7 @@ function wireGuestsTab(meister, guests = [], apps = [], allNames = []) {
         clearDrafts(prefix); delete guestEdit[prefix];
         render();
       } catch (err) {
-        toast("Could not save guest: " + (/column|schema cache/i.test(err.message) ? "run the NOMINATED GUESTS SQL in Supabase first." : err.message), "error");
+        toast("Could not save guest: " + (/column|schema cache/i.test(err.message) ? (/delivery_options/.test(err.message) ? "run the DELIVERY OPTIONS SQL in Supabase first." : "run the NOMINATED GUESTS SQL in Supabase first.") : err.message), "error");
         btn.disabled = false;
       }
     });

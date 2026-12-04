@@ -1,4 +1,4 @@
-import { fetchAllForExport, listMeisterRollups, markExported } from "./api.js?v=202612041556";
+import { fetchAllForExport, listMeisterRollups, markExported } from "./api.js?v=202612042225";
 
 // Dates are written as real Excel date cells (not text) so they sort and
 // filter properly in Excel.
@@ -108,6 +108,7 @@ export async function exportToExcel(userId) {
     "Order Date": toDate(g.purchase_date),
     "Delivery Month": g.delivery_date ? String(g.delivery_date).slice(0, 7) : "",
     Build: g.launch_edition ? "Launch Edition" : (Array.isArray(g.spec_tags) ? g.spec_tags.map((t) => t.label).join("; ") : ""),
+    "Delivery Options": Array.isArray(g.delivery_options) ? g.delivery_options.join("; ") : "",
     "Linked Profile": g.applicant_id ? "Yes" : "",
     "Uploaded PDF": g.pdf_name || "",
     Notes: g.notes || "",
