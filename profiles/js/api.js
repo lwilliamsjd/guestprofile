@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041429";
+import { supabase } from "./supabase-client.js?v=202612041453";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -395,6 +395,12 @@ export async function meisterGuestMatches(names) {
 export async function inquiryGuestLinks(inquiryId) {
   const { data, error } = await supabase.rpc("inquiry_guest_links", inquiryId ? { p_inquiry: inquiryId } : {});
   return error ? [] : data || [];
+}
+// Meister guests linked to an applicant profile, with their Meister and dealership. Only Concierge CRM
+// users can read guests (RLS), so this is empty for everyone else.
+export async function applicantGuestLinks() {
+  const { data, error } = await supabase.from("guests").select("applicant_id, meister_id, guest_status, vip, gih_level3, meisters(name, dealership, deleted_at)").not("applicant_id", "is", null);
+  return error ? [] : (data || []).filter((g) => g.meisters && !g.meisters.deleted_at);
 }
 // Entries that share an email with another entry (merged automatically). Empty until the SQL is run.
 export async function inquiryEmailSiblings() {

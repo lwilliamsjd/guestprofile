@@ -51,6 +51,7 @@ profiles/index.html, css/, js/
   js/api.js                  every Guest Tracker database call (fetchAll pages past Supabase's 1000 row cap)
   js/outputs.js              text summary + Buyer Profile PDF  (DO NOT CHANGE, see rules)
   js/inquirymap.js           Inquiries / Level 3 map report (2 page PDF)
+  js/pipeline.js             Pipeline tab data + Guest Pipeline PDF (everyone by stage: Applicants, Inquiries, Level 3)
   js/geo.js                  ZIP → location helpers
 sql/schema.sql               Guest Tracker tables (applicants, inquiries, ...)
 sql/crm_schema.sql           CRM tables and every later feature block
@@ -90,6 +91,7 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 * **Notifications** (bell, shared by both tools, per user): only when a teammate @mentions you in a comment, and when a new inquiry is saved with **Notify team**. Never for your own actions; not for logged calls/texts/emails.
 * Geography: say **Area**, never "Region" (US Census areas: South, Northeast, West, Midwest). The inquiry map report has no Closest Dealer tables. Map colors: Inquiries red, Level 3 Data green, VIP gold.
 * Guest statuses: Submitted, Nominated, Waitlist, Denied, Allocated, Delivered.
+* **Pipeline tab** (Guest Tracker, after Analytics; Rob, Dec 2026): everyone in Guest Tracker in three stages. Applicants = interviewed (applicant profiles); Inquiries = open direct inquiries (direct contact); Level 3 = open Level 3 Data entries (profile completed online, not yet contacted). Moved entries count under Applicants only; a Level 3 entry with the same email as an open inquiry counts once, under Inquiries. Green / Yellow / Red = Concierge Recommendation Approve / Waitlist / Decline. Toyota contact = the inquiry's Handler. Dealer relationship = a Meister guest link (names for CRM users only; others see "Dealer nominated"), else the applicant's preferred dealer, else the nearest dealer (labelled Nearest, not a relationship). **Create PDF** builds a landscape report (summary page, then each stage) for sharing with Toyota sales: no leadership, review or approval wording on it.
 * Interface wording: short, plain, few hyphens; match the existing dark GR look (CSS variables at the top of each `styles.css`). The client sees these pages, so keep it clean and professional.
 
 ## Testing before pushing
