@@ -1,7 +1,7 @@
 // Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
 // Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612042225";
+import { supabase } from "./supabase-client.js?v=202612041626";
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
 export const signOut = () => { clearCache(); return supabase.auth.signOut(); };
@@ -114,4 +114,34 @@ export async function saveLevel3Handoff(file_name, rows) {
   const { data, error } = await supabase.from("level3_handoffs")
     .insert({ file_name, rows, people: rows.length, created_by_name: me?.full_name || null }).select("id").single();
   return error ? null : data?.id || null;
+}
+
+// ----- Dealer list for the map overlay (dashboard_dealers; admins change it) -----
+const noDealers = (e) => /dashboard_dealers|schema cache|does not exist/i.test(e?.message || "");
+// [] with .missing = true until the DEALER LIST SQL has been run.
+export async function listDealers() {
+  const { data, error } = await supabase.from("dashboard_dealers").select("id, name, city, state, zip").order("name");
+  if (error) { const out = []; out.missing = noDealers(error); out.error = out.missing ? "" : error.message; return out; }
+  return data || [];
+}
+export async function addDealers(rows, profile) {
+  const { data, error } = await supabase.from("dashboard_dealers")
+    .insert(rows.map((r) => ({ name: r.name, city: r.city || null, state: r.state || null, zip: r.zip || null, created_by: profile?.id || null, created_by_name: profile?.full_name || null })))
+    .select("id, name, city, state, zip");
+  if (error) throw new Error(noDealers(error) ? "Run the DEALER LIST SQL in Supabase first." : error.message);
+  return data || [];
+}
+export async function deleteDealer(id) {
+  const { error } = await supabase.from("dashboard_dealers").delete().eq("id", id);
+  if (error) throw error;
+}
+export async function deleteAllDealers() {
+  const { error } = await supabase.from("dashboard_dealers").delete().not("id", "is", null);
+  if (error) throw error;
+}
+// Participating dealers from the Concierge CRM (dealership, city, state, ZIP), for a one click add.
+export async function crmDealers() {
+  const { data, error } = await supabase.rpc("dealer_locations");
+  if (error) throw error;
+  return (data || []).map((d) => ({ name: d.dealership, city: d.city || "", state: d.state || "", zip: String(d.zip || "") }));
 }

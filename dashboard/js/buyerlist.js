@@ -12,6 +12,7 @@
    ===================================================================== */
 
 'use strict';
+import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH, makeAlbersUsa } from './usmap.js';
 /* =====================================================================
    GR GT BUYER LIST DASHBOARD
    Data: the GIH raw export (one row per feed record). Everything below is
@@ -690,7 +691,7 @@ function personRich(p) {
 const UI = {
   tab: 'overview', basis: 'created', mode: 'people', from: '', to: '', preset: 'all',
   lv: {}, state: '', zip: '', flag: '', exTest: true, exInternal: false,
-  gran: 'weekly', measure: 'new', mapMetric: 'tot', stateView: 'grid', zipQ: '', zipAll: false, pq: '', page: 0,
+  gran: 'weekly', measure: 'new', mapMetric: 'tot', stateView: 'us', mapLayer: 'states', dealersOn: false, zipQ: '', zipAll: false, pq: '', page: 0,
   sorts: { state: { k: 'tot', dir: -1 }, zip: { k: 'tot', dir: -1 }, people: { k: 'last', dir: -1 }, resp: { k: 'last', dir: -1 } },
   modal: null, pview: 'list', rg: '', rOnly: true, rMore: {}, ans: null, gapStage: '12'
 };
@@ -1024,9 +1025,9 @@ function geoAgg(E) {
   const isP = UI.mode === 'people', st = new Map(), zp = new Map();
   const RANK = { OT: 0, L1: 1, L2: 2, L3: 3 }, topOf = new Map();
   if (isP) E.forEach(e => { const c = topOf.get(e.p); if (!c || RANK[e.l] > RANK[c]) topOf.set(e.p, e.l); });
-  const blank = () => ({ tot: 0, lv: {}, top: {}, seen: new Set(), stc: {} });
+  const blank = () => ({ tot: 0, lv: {}, top: {}, seen: new Set(), stc: {}, pl: {} });
   const none = blank();
-  const add = (a, e) => { a.lv[e.l] = (a.lv[e.l] || 0) + 1; if (isP) { if (!a.seen.has(e.p)) { a.seen.add(e.p); a.tot++; const t = topOf.get(e.p); a.top[t] = (a.top[t] || 0) + 1; } } else a.tot++; };
+  const add = (a, e) => { a.lv[e.l] = (a.lv[e.l] || 0) + 1; if (isP) { (a.pl[e.l] || (a.pl[e.l] = new Set())).add(e.p); if (!a.seen.has(e.p)) { a.seen.add(e.p); a.tot++; const t = topOf.get(e.p); a.top[t] = (a.top[t] || 0) + 1; } } else a.tot++; };
   E.forEach(e => {
     const s = e.p.st;
     if (s) { if (!st.has(s)) st.set(s, blank()); add(st.get(s), e); } else add(none, e);
@@ -1035,17 +1036,28 @@ function geoAgg(E) {
   let located = 0; st.forEach(a => { located += a.tot; });
   return { st, zp, none, located, all: located + none.tot };
 }
+// Level 3 first (Dec 2026): the share measure is L3 share when the data has Level 3, else L2 share.
+const shareCode = () => DATA.present.has('L3') ? 'L3' : 'L2';
+const shareLevel = () => 'Level ' + shareCode().slice(1);
+// people at a level (people mode, each person once) or records at a level (records mode)
+const levelCount = (a, code) => !a ? 0 : UI.mode === 'people' ? (a.pl && a.pl[code] ? a.pl[code].size : 0) : (a.lv[code] || 0);
 function mapMetricVal(a, m) {
   if (!a) return 0;
   if (m === 'tot') return a.tot;
-  if (m === 'share') return a.tot >= 3 ? (a.lv.L2 || 0) / a.tot : 0;
-  return a.lv[m] || 0;
+  if (m === 'share') return a.tot >= 3 ? levelCount(a, shareCode()) / a.tot : 0;
+  return levelCount(a, m);
 }
+function metricOptions() {
+  const sc = shareCode();
+  return [['tot', 'All']].concat(DATA.levels.filter(l => l.code !== 'OT').map(l => [l.code, l.code])).concat(DATA.levels.some(l => l.code === sc) ? [['share', sc + ' share']] : []);
+}
+const metricColor = m => m === 'tot' ? '#E10A1D' : m === 'share' ? '#F5B841' : lvl(m).color;
+const metricTitle = m => m === 'tot' ? 'Sign-ups by state' : m === 'share' ? shareCode() + ' share by state' : `${lvl(m).code} · ${lvl(m).name} by state`;
 /* ---------- state views: grid map + ranked bars. Drawn by the dashboard itself; nothing is downloaded ---------- */
 function stateShade(v, max) { return v > 0 ? 0.12 + 0.78 * Math.sqrt(v / (max || 1)) : 0; }
 function stateTip(G, s, print) {
   const a = G.st.get(s), tot = a ? a.tot : 0;
-  return `${STATE_NAMES[s] || s}: ${fmt0(tot)} ${unitWord()}${a ? DATA.levels.map(L => `\n${L.code} ${L.name}: ${fmt0(a.lv[L.code] || 0)}`).join('') : ''}${a && a.tot ? `\nL2 share: ${pctS(a.lv.L2 || 0, a.tot)}` : ''}${tot && !print ? '\nClick to filter to this state' : ''}`;
+  return `${STATE_NAMES[s] || s}: ${fmt0(tot)} ${unitWord()}${a ? DATA.levels.map(L => `\n${L.code} ${L.name}: ${fmt0(levelCount(a, L.code))}`).join('') : ''}${a && a.tot ? `\n${shareCode()} share: ${pctS(levelCount(a, shareCode()), a.tot)}` : ''}${tot && !print ? '\nClick to filter to this state' : ''}`;
 }
 function tileMapHtml(G, m, color, max, o) {
   o = o || {};
@@ -1076,37 +1088,203 @@ function stateBarsHtml(G, m, n, o) {
     if (m === 'share') return [[r.v, SH]];
     if (m !== 'tot') return [[r.v, lvl(m).color]];
     if (isP) { const t = r.a.top; return [[(t.L1 || 0) + (t.OT || 0), L1c], [t.L2 || 0, L2c], [t.L3 || 0, L3c]]; }
-    return activeLevels().map(L => [r.a.lv[L.code] || 0, L.color]);
+    return activeLevels().map(L => [levelCount(r.a, L.code), L.color]);
   };
-  const sub = r => m === 'tot' && hasL2 && r.a.tot ? `${pctS(r.a.lv.L2 || 0, r.a.tot)} L2` : '';
+  const sc = shareCode(), hasSc = DATA.levels.some(l => l.code === sc) && UI.lv[sc] !== false;
+  const sub = r => m === 'tot' && hasSc && r.a.tot ? `${pctS(levelCount(r.a, sc), r.a.tot)} ${sc}` : '';
   const row = r => {
     const inner = `<span class="sb-l"><b>${r.s}</b> <span>${esc(STATE_NAMES[r.s] || '')}</span></span><span class="sb-t">${segs(r).filter(x => x[0] > 0).map(x => `<i style="width:${(x[0] / max * 100).toFixed(2)}%;background:${x[1]}"></i>`).join('')}</span><span class="sb-v">${m === 'share' ? pctS(r.v, 1) : fmt0(r.v)}${sub(r) ? `<small>${sub(r)}</small>` : ''}</span>`;
     return o.print ? `<div class="sb${UI.state === r.s ? ' on' : ''}">${inner}</div>` : `<button type="button" class="sb${UI.state === r.s ? ' on' : ''}" data-action="state" data-st="${r.s}" title="${esc(stateTip(G, r.s))}">${inner}</button>`;
   };
-  const legend = m === 'tot' ? (isP ? [['Level 1 only', L1c]].concat(hasL2 ? [['Reached Level 2', L2c]] : [], hasL3 ? [['Reached Level 3', L3c]] : []) : activeLevels().map(L => [L.code + ' · ' + L.name, L.color])) : m === 'share' ? [['Share of people at Level 2', SH]] : [[m + ' · ' + lvl(m).name, lvl(m).color]];
+  const legend = m === 'tot' ? (isP ? [['Level 1 only', L1c]].concat(hasL2 ? [['Reached Level 2', L2c]] : [], hasL3 ? [['Reached Level 3', L3c]] : []) : activeLevels().map(L => [L.code + ' · ' + L.name, L.color])) : m === 'share' ? [[`Share at ${shareLevel()}`, SH]] : [[m + ' · ' + lvl(m).name, lvl(m).color]];
   return `<div class="sbars${o.print ? ' print' : ''}">${top.map(row).join('')}</div><div class="legend">${legend.map(x => `<span><i class="dotc" style="background:${x[1]}"></i>${esc(x[0])}</span>`).join('')}${rows.length > top.length ? `<span class="muted">Top ${top.length} of ${rows.length} states${m === 'share' ? ' with 3 or more' : ''}</span>` : ''}</div>`;
 }
 function mapCard(E, o) {
-  const G = geoAgg(UI.state || UI.zip ? events({ noGeo: true }) : E), m0 = UI.mapMetric;
-  const metricOpts = [['tot', 'Total']].concat(DATA.levels.filter(l => l.code !== 'OT').map(l => [l.code, l.code])).concat(DATA.levels.some(l => l.code === 'L2') ? [['share', 'L2 share']] : []);
-  if (!metricOpts.some(x => x[0] === m0)) UI.mapMetric = 'tot';
-  const m = UI.mapMetric, bars = UI.stateView === 'bars';
-  const color = m === 'tot' ? '#E10A1D' : m === 'share' ? '#F5B841' : lvl(m).color;
+  const EB = UI.state || UI.zip ? events({ noGeo: true }) : E, G = geoAgg(EB), metricOpts = metricOptions();
+  if (!metricOpts.some(x => x[0] === UI.mapMetric)) UI.mapMetric = 'tot';
+  const m = UI.mapMetric, view = UI.stateView, color = metricColor(m);
   let max = 0; G.st.forEach(a => { const v = mapMetricVal(a, m); if (v > max) max = v; });
   if (m === 'share') max = 1;
-  let h = `<div class="ch"><h3>${icon('pin', 16)}${o.title || 'Sign-ups by state'}</h3><div class="ctrls">${segUI('stateView', [['grid', 'Grid map'], ['bars', 'Bar chart']], 'State view')}${segUI('mapMetric', metricOpts, 'Measure')}${o.export ? `<button type="button" class="btn sm" data-action="export-states">${icon('download', 13)}CSV</button>` : ''}</div></div>`;
+  let h = `<div class="ch"><h3>${icon('pin', 16)}${o.title || metricTitle(m)}</h3><div class="ctrls">${segUI('stateView', [['us', 'US map'], ['grid', 'Grid map'], ['bars', 'Bar chart']], 'State view')}${segUI('mapMetric', metricOpts, 'Measure')}${o.export ? `<button type="button" class="btn sm" data-action="export-states">${icon('download', 13)}CSV</button>` : ''}</div></div>`;
   if (!G.all) return h + emptyState();
   const cover = `${fmt0(G.located)} of ${fmt0(G.all)} ${unitWord()} have a location (${pctS(G.located, G.all)})`;
-  if (bars) {
+  const shareNote = m === 'share' ? ` ${shareCode()} share shows for states with 3 or more.` : '';
+  if (view === 'bars') {
     h += stateBarsHtml(G, m, o.big ? 25 : 15, {});
     h += `<div class="hint">${cover}. Click a bar to filter the whole dashboard to that state (click again to clear).</div>`;
     return h;
   }
-  h += tileMapHtml(G, m, color, max, o);
-  const off = Array.from(G.st.keys()).filter(s => !TILE[s]);
-  h += `<div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max)}</span><span class="sep" style="color:#3A3A41">·</span><span>${cover}</span>${off.length ? `<span class="sep" style="color:#3A3A41">·</span><span>Not on the map: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}</div>`;
-  h += `<div class="hint">One square per state, placed roughly where it sits on a map, so every state gets the same space. Hover for counts; click to filter the whole dashboard (click again to clear). Location is the latest State and ZIP on file for each person.${m === 'share' ? ' L2 share shows for states with 3 or more.' : ''}</div>`;
+  if (view === 'grid') {
+    h += tileMapHtml(G, m, color, max, o);
+    const off = Array.from(G.st.keys()).filter(s => !TILE[s]);
+    h += `<div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max)}</span><span class="sep" style="color:#3A3A41">·</span><span>${cover}</span>${off.length ? `<span class="sep" style="color:#3A3A41">·</span><span>Not on the map: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}</div>`;
+    h += `<div class="hint">One square per state, placed roughly where it sits on a map, so every state gets the same space. Hover for counts; click to filter the whole dashboard (click again to clear). Location is the latest State and ZIP on file for each person.${shareNote}</div>`;
+    return h;
+  }
+  const heat = UI.mapLayer === 'heat', dl = !!UI.dealersOn;
+  if ((heat || dl) && !GEO.z5 && !GEO.failed) loadZips();
+  h += `<div class="mapbar">${segUI('mapLayer', [['states', 'Shade states'], ['heat', 'Heat map']], 'Map style')}<button type="button" class="tchip${dl ? ' on' : ''}" data-action="tog" data-k="dealersOn" aria-pressed="${dl}"><span class="ck">${dl ? icon('check', 9) : ''}</span>Dealers${DEALERS.length ? ` <span class="muted">${fmt0(DEALERS.length)}</span>` : ''}</button><button type="button" class="btn sm" data-action="dealers-open">${GRC.isAdmin ? 'Manage dealers' : 'Dealer list'}</button></div>`;
+  h += `<div class="mapwrap${o.big ? ' big' : ''}">${usMapSvg(EB, G, m, color, max, { heat, dealers: dl })}</div>`;
+  h += mapLegendHtml(EB, G, m, color, max, { heat, dealers: dl, cover });
+  h += `<div class="hint">${heat ? `Each glow is a ZIP code; brighter and larger means more ${m === 'tot' ? unitWord() : `at ${m === 'share' ? shareLevel() : 'Level ' + m.slice(1)}`}.` : 'States are shaded by the measure above; small states in the Northeast are in the table.'} Hover for counts; click a state to filter the whole dashboard (click again to clear).${shareNote}</div>`;
   return h;
+}
+
+/* ---------- US map: shaded states or ZIP heat, with a dealer overlay. Drawn by the page from the bundled
+   map (usmap.js); ZIP locations come from the site's own ZIP table, loaded the first time they're needed ---------- */
+const PROJ = makeAlbersUsa();
+const GEO = { z5: null, z3: null, loading: null, failed: false };
+function loadZips() {
+  if (!GEO.loading) GEO.loading = Promise.all([import('../../crm/js/zip5.js'), import('../../crm/js/zip3.js')])
+    .then(([a, b]) => { GEO.z5 = a.ZIP5; GEO.z3 = b.ZIP3; render(); if (UI.modal && UI.modal.type === 'dealers') renderModal(); })
+    .catch(() => { GEO.failed = true; render(); });
+  return GEO.loading;
+}
+function zipLL(zip) {
+  if (!GEO.z5) return null;
+  let z = String(zip || '').replace(/\D/g, '');
+  if (z.length === 4) z = '0' + z;
+  z = z.slice(0, 5);
+  const h = (z.length === 5 && GEO.z5[z]) || (z.length >= 3 && GEO.z3[z.slice(0, 3)]);
+  return h ? { lat: h[0], lng: h[1] } : null;
+}
+const zipXY = zip => { const g = zipLL(zip); return g ? PROJ(g.lng, g.lat) : null; };
+const SMALL_STATES = new Set(['RI', 'DE', 'DC', 'CT', 'NJ', 'MA', 'NH', 'VT', 'MD']);
+let DEALERS = [];
+const dealerPoints = () => DEALERS.map(d => ({ ...d, ll: zipLL(d.zip) })).filter(d => d.ll).map(d => ({ ...d, xy: PROJ(d.ll.lng, d.ll.lat) })).filter(d => d.xy);
+// ZIP counts behind the measure: a level (Level 3 for the share), or everyone for All
+function heatPoints(EB, m) {
+  const code = m === 'tot' ? null : m === 'share' ? shareCode() : m, isP = UI.mode === 'people', byZip = new Map(), seen = new Set();
+  EB.forEach(e => {
+    if (code && e.l !== code) return;
+    const z = e.p.zip; if (!z) return;
+    if (isP) { if (seen.has(e.p)) return; seen.add(e.p); }
+    byZip.set(z, (byZip.get(z) || 0) + 1);
+  });
+  return Array.from(byZip.entries()).map(([z, n]) => ({ n, xy: zipXY(z) })).filter(p => p.xy);
+}
+function usMapSvg(EB, G, m, color, max, o) {
+  o = o || {};
+  const light = !!o.light, heat = !!o.heat && !!GEO.z5, gid = 'hg' + (o.print ? 'p' : 's');
+  let s = `<svg class="usm${light ? ' light' : ''}${o.print ? ' print' : ''}" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(metricTitle(m))}">`;
+  if (heat) s += `<defs><radialGradient id="${gid}"><stop offset="0" stop-color="${color}" stop-opacity=".8"/><stop offset=".5" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>`;
+  s += '<g>';
+  Object.keys(STATE_PATHS).forEach(st => {
+    const a = G.st.get(st), v = mapMetricVal(a, m), tot = a ? a.tot : 0, k = heat ? 0 : stateShade(v, max);
+    const fill = k ? hexA(color, k.toFixed(3)) : (light ? '#EFEFF2' : '#18181B');
+    const click = tot && !o.print;
+    s += `<path class="sp${click ? ' click' : ''}${UI.state === st ? ' on' : ''}" d="${STATE_PATHS[st]}" fill="${fill}"${click ? ` data-action="state" data-st="${st}"` : ''}>${o.print ? '' : `<title>${esc(stateTip(G, st))}</title>`}</path>`;
+  });
+  s += `</g><path class="nat" d="${NATION_PATH}"/>`;
+  if (heat) {
+    const pts = heatPoints(EB, m), big = Math.max(1, ...pts.map(p => p.n));
+    s += `<g class="heat">${pts.sort((a, b) => a.n - b.n).map(p => `<circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="${(10 + 18 * Math.sqrt(p.n / big)).toFixed(1)}" fill="url(#${gid})"/>`).join('')}</g>`;
+  }
+  s += '<g class="lbs">';
+  Object.keys(STATE_CENTROIDS).forEach(st => {
+    if (SMALL_STATES.has(st)) return;
+    const a = G.st.get(st), v = mapMetricVal(a, m), tot = a ? a.tot : 0, c = STATE_CENTROIDS[st], k = heat ? 0 : stateShade(v, max);
+    const val = heat ? '' : m === 'share' ? (a && a.tot >= 3 ? pctS(v, 1) : '') : (v ? fmt0(v) : '');
+    s += `<text class="lb${tot ? '' : ' z'}${k > .55 ? ' hi' : ''}" x="${c[0]}" y="${val ? c[1] - 3 : c[1] + 6}">${st}${val ? `<tspan class="v" x="${c[0]}" dy="17">${val}</tspan>` : ''}</text>`;
+  });
+  s += '</g>';
+  if (o.dealers && GEO.z5) {
+    s += `<g class="dls">${dealerPoints().map(d => { const [x, y] = d.xy.map(v => +v.toFixed(1)); return `<path class="dl" d="M${x} ${y - 5.5}L${x + 5.5} ${y}L${x} ${y + 5.5}L${x - 5.5} ${y}Z">${o.print ? '' : `<title>${esc(d.name)}${d.city || d.state ? ' · ' + esc([d.city, d.state].filter(Boolean).join(', ')) : ''}</title>`}</path>`; }).join('')}</g>`;
+  }
+  return s + '</svg>';
+}
+const DIAMOND = `<svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden="true" class="dlkey"><path d="M0 -6L6 0L0 6L-6 0Z"/></svg>`;
+function mapLegendHtml(EB, G, m, color, max, o) {
+  const parts = [];
+  if (o.heat) parts.push(`<span class="heatkey" style="background:radial-gradient(circle,${hexA(color, .85)} 0,${hexA(color, .3)} 45%,transparent 70%)"></span><span>${m === 'tot' ? 'All sign-ups' : (m === 'share' ? shareLevel() : 'Level ' + m.slice(1))} by ZIP</span>`);
+  else parts.push(`<span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max)}</span>`);
+  if (o.dealers) {
+    const pts = GEO.z5 ? dealerPoints().length : 0, cov = GEO.z5 && DEALERS.length ? dealerCoverage(EB) : null;
+    parts.push(`<span class="sep">·</span>${DIAMOND}<span>${DEALERS.length ? `${fmt0(pts)} dealer${pts === 1 ? '' : 's'}${pts < DEALERS.length ? ` (${fmt0(DEALERS.length - pts)} without a known ZIP)` : ''}` : 'No dealers listed yet'}</span>`);
+    if (cov && cov.n) parts.push(`<span class="sep">·</span><span><b>${pctS(cov.w100, cov.n)}</b> of ${shareLevel()} ${UI.mode === 'people' ? 'people' : 'records'} with a ZIP are within 100 miles of one</span>`);
+  }
+  if (o.cover) parts.push(`<span class="sep">·</span><span>${o.cover}</span>`);
+  if ((o.heat || o.dealers) && !GEO.z5) parts.push(`<span class="sep">·</span><span>${GEO.failed ? 'ZIP locations could not load; refresh to try again' : 'Loading ZIP locations…'}</span>`);
+  return `<div class="scale">${parts.join('')}</div>`;
+}
+// Level 3 (or the share level) people near each dealer, straight line miles
+function milesBetween(a, b) {
+  const R = 3958.8, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function dealerCoverage(EB) {
+  const sc = shareCode(), isP = UI.mode === 'people', seen = new Set(), pts = [];
+  EB.forEach(e => { if (e.l !== sc || !e.p.zip) return; if (isP) { if (seen.has(e.p)) return; seen.add(e.p); } const ll = zipLL(e.p.zip); if (ll) pts.push(ll); });
+  const ds = DEALERS.map(d => ({ d, ll: zipLL(d.zip), w50: 0, w100: 0 })).filter(x => x.ll);
+  let w100 = 0;
+  pts.forEach(p => {
+    let near = false;
+    ds.forEach(x => { const mi = milesBetween(p, x.ll); if (mi <= 100) { x.w100++; near = true; if (mi <= 50) x.w50++; } });
+    if (near) w100++;
+  });
+  return { n: pts.length, w100, ds };
+}
+function dealerCard(EB) {
+  const sc = shareCode(), lvName = shareLevel();
+  let h = `<div class="ch"><h3>${icon('pin', 16)}Dealers and nearby ${lvName}</h3><div class="ctrls"><span class="meta">${plural(DEALERS.length, 'dealer')}</span><button type="button" class="btn sm" data-action="dealers-open">${GRC.isAdmin ? 'Manage dealers' : 'Dealer list'}</button></div></div>`;
+  if (!GEO.z5) { if (!GEO.failed) loadZips(); return h + `<div class="hint">${GEO.failed ? 'ZIP locations could not load; refresh to try again.' : 'Loading ZIP locations…'}</div>`; }
+  const C = dealerCoverage(EB), rows = C.ds.slice().sort((a, b) => b.w100 - a.w100 || b.w50 - a.w50 || a.d.name.localeCompare(b.d.name));
+  h += `<div class="totals" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px"><div class="inner"><div class="k">${lvName} with a ZIP</div><div class="v">${fmt0(C.n)}</div></div><div class="inner"><div class="k">Within 100 mi of a dealer</div><div class="v">${fmt0(C.w100)} <span class="muted" style="font-size:13px">${pctS(C.w100, C.n)}</span></div></div><div class="inner"><div class="k">More than 100 mi away</div><div class="v">${fmt0(C.n - C.w100)}</div></div></div>`;
+  h += `<div class="tw scrollbox" style="max-height:420px"><table class="t mini"><thead><tr><th>Dealer</th><th>Location</th><th class="num">${sc} within 50 mi</th><th class="num">${sc} within 100 mi</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${esc(x.d.name)}</b></td><td class="muted">${esc([x.d.city, x.d.state].filter(Boolean).join(', '))}${x.d.zip ? ' ' + esc(x.d.zip) : ''}</td><td class="num">${fmt0(x.w50)}</td><td class="num"><b>${fmt0(x.w100)}</b></td></tr>`).join('')}</tbody></table></div>`;
+  const miss = DEALERS.length - C.ds.length;
+  h += `<div class="hint">Straight line distance from each dealer's ZIP to each ${UI.mode === 'people' ? 'person' : 'record'}'s ZIP. A person near two dealers counts for both.${miss ? ` ${plural(miss, 'dealer')} without a known ZIP ${miss === 1 ? 'is' : 'are'} left out.` : ''}</div>`;
+  return h;
+}
+
+/* ---------- dealer list (admins add from a paste or from the Concierge CRM's participating dealers) ---------- */
+function parseDealers(text) {
+  const out = [], bad = [];
+  String(text || '').split(/\r?\n/).forEach(line => {
+    if (!line.trim()) return;
+    const cells = (line.includes('\t') ? line.split('\t') : line.split(',')).map(c => c.replace(/^"|"$/g, '').trim()).filter(Boolean);
+    let zip = '', st = '', zi = -1, si = -1;
+    cells.forEach((c, i) => { if (/^\d{5}(-\d{4})?$/.test(c)) { zip = c.slice(0, 5); zi = i; } });
+    cells.forEach((c, i) => { if (i !== zi && STATE_NAMES[c.toUpperCase()] && c.length === 2) { st = c.toUpperCase(); si = i; } });
+    const rest = cells.filter((c, i) => i !== zi && i !== si);
+    const name = rest[0] || '', city = rest[1] || '';
+    if (!name || (!zip && /name|dealer/i.test(name))) { if (name && !/name|dealer/i.test(name)) bad.push(line.trim()); return; }
+    if (!zip) { bad.push(line.trim()); return; }
+    out.push({ name, city, state: st, zip });
+  });
+  return { rows: out, bad };
+}
+const dealerKey = d => `${String(d.name || '').trim().toLowerCase()}|${String(d.zip || '').replace(/\D/g, '').padStart(5, '0')}`;
+function dealersModalHtml() {
+  const M = UI.modal, admin = GRC.isAdmin;
+  let h = `<div class="modal-bg" data-action="modal-bg"><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div class="mh"><h3 id="mtitle">Dealers on the map</h3><button type="button" class="iconbtn" data-action="close-modal" aria-label="Close">${icon('x', 18)}</button></div><div class="mb">`;
+  if (DEALERS.missing) return h + `<div class="xwarn">${icon('alert', 14)}<div><b>Run the DEALER LIST SQL in Supabase first.</b> Then refresh this page.</div></div></div><div class="mf"><button type="button" class="btn" data-action="close-modal">Close</button></div></div></div>`;
+  h += `<div class="hint" style="margin:0 0 12px">These show as <b>${DIAMOND} dealer markers</b> when <b>Dealers</b> is ticked on the US map, and in the PDF. ${admin ? 'Paste a list, or add the participating dealers from the Concierge CRM.' : 'Only admins can change this list.'}</div>`;
+  if (M.msg) h += `<div class="${M.err ? 'xwarn' : 'xok'}" style="margin-bottom:12px">${icon(M.err ? 'alert' : 'check', 14)}<div>${M.msg}</div></div>`;
+  if (admin) {
+    h += `<div class="field"><label class="lbl" for="dl-paste">Paste dealers <span style="text-transform:none;letter-spacing:0;font-weight:500">(one per line: Name, City, ST, ZIP · or Name, ZIP · straight from Excel works too)</span></label><textarea id="dl-paste" class="inp" rows="5" placeholder="Sample Toyota, Frisco, TX, 75034">${esc(M.paste || '')}</textarea></div>`;
+    h += `<div class="dlbtns"><button type="button" class="btn red" data-action="dl-add-paste"${M.busy ? ' disabled' : ''}>Add pasted dealers</button><button type="button" class="btn" data-action="dl-add-crm"${M.busy ? ' disabled' : ''}>Add participating dealers from the Concierge CRM</button>${DEALERS.length ? `<button type="button" class="btn" data-action="dl-clear"${M.busy ? ' disabled' : ''}>Remove all</button>` : ''}</div>`;
+  }
+  if (!DEALERS.length) h += `<div class="empty" style="margin-top:14px"><b>No dealers listed yet.</b></div>`;
+  else {
+    const known = d => !GEO.z5 ? null : !!zipLL(d.zip);
+    h += `<div class="sectitle" style="margin-top:16px">${plural(DEALERS.length, 'dealer')}</div><div class="tw scrollbox" style="max-height:320px"><table class="t mini"><thead><tr><th>Dealer</th><th>City</th><th>State</th><th>ZIP</th><th>On the map</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>${DEALERS.map(d => { const k = known(d); return `<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.city || '')}</td><td>${esc(d.state || '')}</td><td class="code">${esc(d.zip || '')}</td><td>${k == null ? '<span class="muted">…</span>' : k ? `<span class="green">${icon('check', 12)}</span>` : '<span class="amber">ZIP not found</span>'}</td>${admin ? `<td class="num"><button type="button" class="iconbtn" data-action="dl-del" data-id="${esc(d.id)}" aria-label="Remove ${esc(d.name)}" title="Remove">${icon('x', 14)}</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>`;
+  }
+  return h + `</div><div class="mf"><button type="button" class="btn" data-action="close-modal">Close</button></div></div></div>`;
+}
+async function addDealerRows(rows, label) {
+  const M = UI.modal; if (!M) return;
+  const have = new Set(DEALERS.map(dealerKey)), fresh = [], seen = new Set();
+  rows.forEach(r => { const k = dealerKey(r); if (!have.has(k) && !seen.has(k)) { seen.add(k); fresh.push(r); } });
+  if (!fresh.length) { M.msg = `Nothing new to add: ${label} ${rows.length === 1 ? 'is' : 'are'} already on the list.`; M.err = false; renderModal(); return; }
+  M.busy = true; renderModal();
+  try {
+    const added = await GRC.api.addDealers(fresh, GRC.profile);
+    DEALERS = DEALERS.concat(added).sort((a, b) => a.name.localeCompare(b.name));
+    M.msg = `Added ${plural(added.length, 'dealer')}${rows.length > fresh.length ? ` (${fmt0(rows.length - fresh.length)} already on the list)` : ''}.`; M.err = false; M.paste = '';
+    if (!UI.dealersOn) UI.dealersOn = true;
+  } catch (e) { M.msg = esc(e.message || 'Could not add dealers.'); M.err = true; }
+  M.busy = false; renderModal(); render();
 }
 function sortRows(rows, s, keyMap) {
   const f = keyMap[s.k] || (r => r[s.k]);
@@ -1119,8 +1297,8 @@ function th(table, k, label, cls) {
 function geoRows(map, kind) {
   const rows = [];
   map.forEach((a, key) => {
-    const r = { key, tot: a.tot, share: a.tot ? (a.lv.L2 || 0) / a.tot : 0 };
-    DATA.levels.forEach(L => { r[L.code] = a.lv[L.code] || 0; });
+    const r = { key, tot: a.tot, share: a.tot ? levelCount(a, shareCode()) / a.tot : 0 };
+    DATA.levels.forEach(L => { r[L.code] = levelCount(a, L.code); });
     if (kind === 'zip') r.st = Object.keys(a.stc).sort((x, y) => a.stc[y] - a.stc[x])[0] || '';
     rows.push(r);
   });
@@ -1131,9 +1309,9 @@ function stateTable(E) {
   const lv = DATA.levels;
   let h = `<div class="ch"><h3>${icon('layers', 16)}States</h3><div class="meta">${plural(rows.length, 'state')} · click a row to filter</div></div>`;
   if (!rows.length) return h + emptyState('No one in this view has a state on file.');
-  h += `<div class="tw scrollbox" style="max-height:560px"><table class="t mini"><thead><tr>${th('state', 'key', 'State')}${lv.map(L => th('state', L.code, L.code, 'num')).join('')}${th('state', 'tot', 'Total', 'num')}${lv.some(l => l.code === 'L2') ? th('state', 'share', 'L2 share', 'num') : ''}<th class="num">Of located</th></tr></thead><tbody>`;
-  h += rows.map(r => `<tr class="click${UI.state === r.key ? ' sel' : ''}" data-action="state" data-st="${esc(r.key)}"><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${lv.some(l => l.code === 'L2') ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}<td class="num">${pctS(r.tot, G.located, 1)}</td></tr>`).join('');
-  if (G.none.tot) h += `<tr class="muted click" data-action="state" data-st="__none"><td>No location on file</td>${lv.map(L => `<td class="num">${fmt0(G.none.lv[L.code] || 0)}</td>`).join('')}<td class="num">${fmt0(G.none.tot)}</td>${lv.some(l => l.code === 'L2') ? `<td class="num">${pctS(G.none.lv.L2 || 0, G.none.tot)}</td>` : ''}<td class="num">—</td></tr>`;
+  h += `<div class="tw scrollbox" style="max-height:560px"><table class="t mini"><thead><tr>${th('state', 'key', 'State')}${lv.map(L => th('state', L.code, L.code, 'num')).join('')}${th('state', 'tot', 'Total', 'num')}${lv.some(l => l.code === shareCode()) ? th('state', 'share', shareCode() + ' share', 'num') : ''}<th class="num">Of located</th></tr></thead><tbody>`;
+  h += rows.map(r => `<tr class="click${UI.state === r.key ? ' sel' : ''}" data-action="state" data-st="${esc(r.key)}"><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${lv.some(l => l.code === shareCode()) ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}<td class="num">${pctS(r.tot, G.located, 1)}</td></tr>`).join('');
+  if (G.none.tot) h += `<tr class="muted click" data-action="state" data-st="__none"><td>No location on file</td>${lv.map(L => `<td class="num">${fmt0(levelCount(G.none, L.code))}</td>`).join('')}<td class="num">${fmt0(G.none.tot)}</td>${lv.some(l => l.code === shareCode()) ? `<td class="num">${pctS(levelCount(G.none, shareCode()), G.none.tot)}</td>` : ''}<td class="num">—</td></tr>`;
   h += `</tbody></table></div>`;
   return h;
 }
@@ -1148,8 +1326,8 @@ function zipCard(E, o) {
   let h = `<div class="ch"><h3>${icon('hash', 16)}${o.compact ? 'Top ZIP codes' : 'ZIP codes'}</h3><div class="ctrls">${o.compact ? `<span class="meta">${plural(G.zp.size, 'ZIP')}</span><button type="button" class="btn sm" data-action="tab" data-tab="geo">See all</button>` : `<span class="meta">${plural(totalZ, 'ZIP')}${q ? ' match' : ''}</span><button type="button" class="btn sm" data-action="export-zips">${icon('download', 13)}CSV</button>`}</div></div>`;
   if (!o.compact) h += `<div class="searchrow"><input id="zipq" class="inp" type="search" placeholder="Find a ZIP (prefix, e.g. 752) or a state (TX)" value="${esc(UI.zipQ)}" data-f="zipQ" aria-label="Find a ZIP code" autocomplete="off"></div>`;
   if (!rows.length) return h + emptyState(q ? 'No ZIP codes match that search.' : 'No one in this view has a ZIP on file.');
-  h += `<div class="tw${o.compact ? '' : ' scrollbox'}"><table class="t mini"><thead><tr>${th('zip', 'key', 'ZIP')}${th('zip', 'st', 'State')}${lv.map(L => th('zip', L.code, L.code, 'num')).join('')}${th('zip', 'tot', 'Total', 'num')}${o.compact ? '' : (lv.some(l => l.code === 'L2') ? th('zip', 'share', 'L2 share', 'num') : '')}</tr></thead><tbody>`;
-  h += rows.slice(0, limit).map(r => `<tr class="click${UI.zip === r.key ? ' sel' : ''}" data-action="zip" data-zip="${esc(r.key)}" title="See the people in ${esc(r.key)}"><td class="code">${esc(r.key)}</td><td>${esc(r.st)}</td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${o.compact ? '' : (lv.some(l => l.code === 'L2') ? `<td class="num">${pctS(r.share, 1)}</td>` : '')}</tr>`).join('');
+  h += `<div class="tw${o.compact ? '' : ' scrollbox'}"><table class="t mini"><thead><tr>${th('zip', 'key', 'ZIP')}${th('zip', 'st', 'State')}${lv.map(L => th('zip', L.code, L.code, 'num')).join('')}${th('zip', 'tot', 'Total', 'num')}${o.compact ? '' : (lv.some(l => l.code === shareCode()) ? th('zip', 'share', shareCode() + ' share', 'num') : '')}</tr></thead><tbody>`;
+  h += rows.slice(0, limit).map(r => `<tr class="click${UI.zip === r.key ? ' sel' : ''}" data-action="zip" data-zip="${esc(r.key)}" title="See the people in ${esc(r.key)}"><td class="code">${esc(r.key)}</td><td>${esc(r.st)}</td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${o.compact ? '' : (lv.some(l => l.code === shareCode()) ? `<td class="num">${pctS(r.share, 1)}</td>` : '')}</tr>`).join('');
   h += `</tbody></table></div>`;
   if (!o.compact && rows.length > 50) h += `<div class="pager"><span>Showing ${fmt0(Math.min(limit, rows.length))} of ${fmt0(rows.length)}</span><button type="button" class="btn sm" data-action="zip-all">${UI.zipAll ? 'Show top 50' : 'Show all ' + fmt0(rows.length)}</button></div>`;
   h += `<div class="hint">Click a ZIP to see who signed up there.</div>`;
@@ -1202,9 +1380,9 @@ function periodTable(T) {
   const unit = UI.gran === 'daily' ? 'Day' : UI.gran === 'weekly' ? 'Week of' : 'Month';
   let h = cardHead('Period detail', 'cal', T ? `${plural(T.periods.length, UI.gran === 'daily' ? 'day' : UI.gran === 'weekly' ? 'week' : 'month')} · newest first` : '');
   if (!T) return h + emptyState();
-  const rows = periodRows(T).reverse(), hasL2 = T.series.some(s => s.code === 'L2');
-  h += `<div class="tw scrollbox"><table class="t mini"><thead><tr><th>${unit}</th>${T.series.map(s => `<th class="num"><span class="dotc" style="background:${s.color}"></span>${esc(s.code)}</th>`).join('')}<th class="num">Total</th>${hasL2 && T.series.length > 1 ? '<th class="num">L2 share</th>' : ''}<th class="num">Running total</th><th class="num">vs prior</th></tr></thead><tbody>`;
-  h += rows.map(r => `<tr class="click" data-action="zoom" data-k="${r.k}" title="Zoom into this period"><td class="nowrap">${esc(UI.gran === 'weekly' ? D.dshort(r.k) : periodLabel(r.k, T.g, UI.gran === 'daily'))}${r.partial ? ' <span class="tag amber">In progress</span>' : ''}</td>${T.series.map(s => `<td class="num">${fmt0(r[s.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 && T.series.length > 1 ? `<td class="num">${pctS(r.L2 || 0, r.tot)}</td>` : ''}<td class="num">${fmt0(r.run)}</td><td class="num">${r.chg == null ? '<span class="muted">—</span>' : `<span class="delta ${r.chg >= 0 ? 'up' : 'down'}">${r.chg >= 0 ? '+' : '−'}${Math.abs(r.chg * 100).toFixed(0)}%</span>`}</td></tr>`).join('');
+  const sc = shareCode(), rows = periodRows(T).reverse(), hasL2 = T.series.some(s => s.code === sc);
+  h += `<div class="tw scrollbox"><table class="t mini"><thead><tr><th>${unit}</th>${T.series.map(s => `<th class="num"><span class="dotc" style="background:${s.color}"></span>${esc(s.code)}</th>`).join('')}<th class="num">Total</th>${hasL2 && T.series.length > 1 ? `<th class="num">${sc} share</th>` : ''}<th class="num">Running total</th><th class="num">vs prior</th></tr></thead><tbody>`;
+  h += rows.map(r => `<tr class="click" data-action="zoom" data-k="${r.k}" title="Zoom into this period"><td class="nowrap">${esc(UI.gran === 'weekly' ? D.dshort(r.k) : periodLabel(r.k, T.g, UI.gran === 'daily'))}${r.partial ? ' <span class="tag amber">In progress</span>' : ''}</td>${T.series.map(s => `<td class="num">${fmt0(r[s.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 && T.series.length > 1 ? `<td class="num">${pctS(r[sc] || 0, r.tot)}</td>` : ''}<td class="num">${fmt0(r.run)}</td><td class="num">${r.chg == null ? '<span class="muted">—</span>' : `<span class="delta ${r.chg >= 0 ? 'up' : 'down'}">${r.chg >= 0 ? '+' : '−'}${Math.abs(r.chg * 100).toFixed(0)}%</span>`}</td></tr>`).join('');
   h += `</tbody></table></div><div class="hint">Total adds the levels together. A person who reached both levels in one period counts once per level.</div>`;
   return h;
 }
@@ -1223,20 +1401,24 @@ function timingCard(E) {
   return h;
 }
 function vGeo() {
-  const E = events(), G = geoAgg(E);
+  const E = events(), G = geoAgg(E), sc = shareCode(), lvName = shareLevel(), unit = UI.mode === 'people' ? 'people' : 'records';
   let h = pageHead('Geography', subline(), headActions());
   h += fbar() + fsum(E);
-  const rowsS = geoRows(G.st, 'state').sort((a, b) => b.tot - a.tot || a.key.localeCompare(b.key)), rowsZ = geoRows(G.zp, 'zip').sort((a, b) => b.tot - a.tot || a.key.localeCompare(b.key));
-  const zTies = topZ0 => rowsZ.filter(r => r.tot === topZ0.tot).length - 1;
-  const topS = rowsS[0], topZ = rowsZ[0], top5 = sum(rowsS.slice(0, 5).map(r => r.tot));
+  const rowsS = geoRows(G.st, 'state'), rowsZ = geoRows(G.zp, 'zip');
+  const by = k => (a, b) => (b[k] || 0) - (a[k] || 0) || b.tot - a.tot || a.key.localeCompare(b.key);
+  const s3 = rowsS.filter(r => r[sc] > 0).sort(by(sc)), z3 = rowsZ.filter(r => r[sc] > 0).sort(by(sc));
+  let l3Loc = 0; G.st.forEach(a => { l3Loc += levelCount(a, sc); });
+  const l3None = levelCount(G.none, sc), top = s3[0], topZ = z3[0], ties = topZ ? z3.filter(r => r[sc] === topZ[sc]).length - 1 : 0;
+  const top5 = sum(s3.slice(0, 5).map(r => r[sc]));
   h += `<div class="tiles">
-    <div class="tile"><div class="big">${fmt0(G.located)}</div><div class="tl">${UI.mode === 'people' ? 'People' : 'Records'} with a location</div><div class="ts">${pctS(G.located, G.all)} of ${fmt0(G.all)} · ${fmt0(G.none.tot)} without State/ZIP</div></div>
-    <div class="tile"><div class="big">${fmt0(rowsS.length)}</div><div class="tl">States &amp; territories</div><div class="ts">Top 5 hold ${pctS(top5, G.located)} of located</div></div>
-    <div class="tile"><div class="big">${topS ? esc(topS.key) : '—'}</div><div class="tl">Top state</div><div class="ts">${topS ? `${esc(STATE_NAMES[topS.key] || topS.key)} · ${fmt0(topS.tot)} (${pctS(topS.tot, G.located)})` : 'No locations'}</div></div>
-    <div class="tile"><div class="big">${fmt0(rowsZ.length)}</div><div class="tl">ZIP codes</div><div class="ts">${rowsZ.length ? `${pctS(rowsZ.filter(r => r.tot === 1).length, rowsZ.length)} have a single ${UI.mode === 'people' ? 'person' : 'record'}` : '—'}</div></div>
-    <div class="tile"><div class="big">${topZ ? esc(topZ.key) : '—'}</div><div class="tl">Top ZIP</div><div class="ts">${topZ ? `${esc(topZ.st)} · ${fmt0(topZ.tot)} ${unitWord()}${zTies(topZ) > 0 ? ` · tied with ${plural(zTies(topZ), 'other')}` : ''}` : 'No ZIPs'}</div></div>
+    <div class="tile" style="box-shadow:inset 0 2px 0 ${lvl(sc).color}"><div class="big">${fmt0(l3Loc)}</div><div class="tl">${lvName} with a location</div><div class="ts">${pctS(l3Loc, l3Loc + l3None)} of ${lvName} ${unit} · ${fmt0(l3None)} without State/ZIP</div></div>
+    <div class="tile" style="box-shadow:inset 0 2px 0 ${lvl(sc).color}"><div class="big">${top ? esc(top.key) : '—'}</div><div class="tl">Top state for ${lvName}</div><div class="ts">${top ? `${esc(STATE_NAMES[top.key] || top.key)} · ${fmt0(top[sc])} (${pctS(top[sc], l3Loc)}) · top 5 hold ${pctS(top5, l3Loc)}` : `No ${lvName} locations`}</div></div>
+    <div class="tile" style="box-shadow:inset 0 2px 0 #F5B841"><div class="big">${pctS(l3Loc, G.located)}</div><div class="tl">${sc} share</div><div class="ts">${fmt0(l3Loc)} of ${fmt0(G.located)} ${unit} with a location reached ${lvName}</div></div>
+    <div class="tile" style="box-shadow:inset 0 2px 0 ${lvl(sc).color}"><div class="big">${topZ ? esc(topZ.key) : '—'}</div><div class="tl">Top ZIP for ${lvName}</div><div class="ts">${topZ ? `${esc(topZ.st)} · ${fmt0(topZ[sc])}${ties > 0 ? ` · tied with ${plural(ties, 'other')}` : ''} · ${fmt0(z3.length)} ZIPs with ${sc}` : 'No ZIPs'}</div></div>
+    <div class="tile"><div class="big">${fmt0(G.located)}</div><div class="tl">All ${unit} with a location</div><div class="ts">${pctS(G.located, G.all)} of ${fmt0(G.all)} · ${fmt0(rowsS.length)} states · ${fmt0(rowsZ.length)} ZIPs</div></div>
   </div>`;
   h += `<div class="row r-3-2"><div class="card">${mapCard(E, { id: 'geo', big: true, export: true })}</div><div class="card">${stateTable(E)}</div></div>`;
+  if (DEALERS.length) h += `<div class="card" style="margin-bottom:14px">${dealerCard(UI.state || UI.zip ? events({ noGeo: true }) : E)}</div>`;
   h += `<div class="card">${zipCard(E, {})}</div>`;
   return h;
 }
@@ -1275,6 +1457,7 @@ function renderModal() {
   if (UI.modal.type === 'zip') { root.innerHTML = zipModalHtml(); return; }
   if (UI.modal.type === 'px') { root.innerHTML = pxModalHtml(); return; }
   if (UI.modal.type === 'file') { root.innerHTML = fileModalHtml(); return; }
+  if (UI.modal.type === 'dealers') { root.innerHTML = dealersModalHtml(); return; }
   const p = DATA.people.find(x => x.key === UI.modal.key);
   if (!p) { root.innerHTML = ''; return; }
   const recs = p.recs.slice().reverse();
@@ -1464,9 +1647,15 @@ function sourceLabel() {
 async function bootData() {
   UI.dbMissing = false; UI.loadError = '';
   try {
-    const r = await GRC.api.loadRecords();
+    const [r, dl] = await Promise.all([GRC.api.loadRecords(), GRC.api.listDealers ? GRC.api.listDealers().catch(() => []) : []]);
+    DEALERS = dl || []; DEALERS.missing = !!(dl && dl.missing);
     if (r.missing) UI.dbMissing = true;
-    else { useSource(r); resetFilters(); }
+    else {
+      useSource(r); resetFilters();
+      // Level 3 first: the maps, state and ZIP tables open on Level 3 when the data has it
+      if (!UI.l3Default && DATA.present.has('L3')) { UI.mapMetric = 'L3'; UI.sorts.state = { k: 'L3', dir: -1 }; UI.sorts.zip = { k: 'L3', dir: -1 }; UI.pdf.mapMetric = 'L3'; }
+      UI.l3Default = true;
+    }
   } catch (e) { UI.loadError = e && e.message ? e.message : 'Could not load the buyer list.'; }
   UI.booting = false; render();
 }
@@ -1519,7 +1708,7 @@ const stamp = () => DATA.asOf.replace(/-/g, '');
 function exportTrend() {
   const T = trendData(events()); if (!T) return toast('Nothing to export for these filters.');
   const rows = periodRows(T);
-  downloadCSV(`gr-gt-buyer-list-${T.g}-${UI.basis}-${stamp()}.csv`, [['Period start', 'Period'].concat(T.series.map(s => s.code + ' ' + s.name), ['Total', 'L2 share', 'Running total', 'In progress'])].concat(rows.map(r => [periodStart(r.k, T.g), periodLabel(r.k, T.g, true)].concat(T.series.map(s => r[s.code]), [r.tot, r.tot ? ((r.L2 || 0) / r.tot).toFixed(3) : '', r.run, r.partial ? 'Yes' : '']))));
+  downloadCSV(`gr-gt-buyer-list-${T.g}-${UI.basis}-${stamp()}.csv`, [['Period start', 'Period'].concat(T.series.map(s => s.code + ' ' + s.name), ['Total', shareCode() + ' share', 'Running total', 'In progress'])].concat(rows.map(r => [periodStart(r.k, T.g), periodLabel(r.k, T.g, true)].concat(T.series.map(s => r[s.code]), [r.tot, r.tot ? ((r[shareCode()] || 0) / r.tot).toFixed(3) : '', r.run, r.partial ? 'Yes' : '']))));
 }
 /* ---------- Excel export: unique people by ZIP code (one plain sheet, ready to import) ---------- */
 const XENC = new TextEncoder();
@@ -1839,8 +2028,8 @@ function fileModalHtml() {
 }
 function exportGeo(kind) {
   const G = geoAgg(events()), lv = DATA.levels;
-  if (kind === 'state') downloadCSV(`gr-gt-buyer-list-states-${stamp()}.csv`, [['State', 'Name'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', 'L2 share'])].concat(geoRows(G.st, 'state').sort((a, b) => b.tot - a.tot).map(r => [r.key, STATE_NAMES[r.key] || ''].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
-  else downloadCSV(`gr-gt-buyer-list-zips-${stamp()}.csv`, [['ZIP', 'State'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', 'L2 share'])].concat(geoRows(G.zp, 'zip').sort((a, b) => b.tot - a.tot).map(r => [r.key, r.st].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
+  if (kind === 'state') downloadCSV(`gr-gt-buyer-list-states-${stamp()}.csv`, [['State', 'Name'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', shareCode() + ' share'])].concat(geoRows(G.st, 'state').sort((a, b) => b.tot - a.tot).map(r => [r.key, STATE_NAMES[r.key] || ''].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
+  else downloadCSV(`gr-gt-buyer-list-zips-${stamp()}.csv`, [['ZIP', 'State'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', shareCode() + ' share'])].concat(geoRows(G.zp, 'zip').sort((a, b) => b.tot - a.tot).map(r => [r.key, r.st].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
 }
 
 /* =====================================================================
@@ -1850,8 +2039,8 @@ function exportGeo(kind) {
    ===================================================================== */
 const PDF_NOTE_MAX = 400;
 const REPORT = { preview: false, printing: false };
-UI.pdf = { title: 'GR GT Buyer List Report', by: (((window.GRC || {}).profile || {}).full_name || ''), note: '', orient: 'landscape', theme: 'light', stateView: 'map', sec: { trends: true, funnel: true, geo: true, zips: true, notes: true } };
-const PDF_SECTIONS = [['trends', 'Sign-up trends', 'Weekly, daily (last 60 days) and monthly charts'], ['funnel', 'Funnel', 'Conversion from level to level'], ['geo', 'States', 'Grid map, bar chart or both'], ['zips', 'ZIP codes', 'Top ZIP codes by sign-ups']];
+UI.pdf = { title: 'GR GT Buyer List Report', by: (((window.GRC || {}).profile || {}).full_name || ''), note: '', orient: 'landscape', theme: 'light', stateView: 'map', mapStyle: 'us', mapMetric: 'tot', dealers: 'yes', sec: { trends: true, funnel: true, geo: true, zips: true, notes: true } };
+const PDF_SECTIONS = [['trends', 'Sign-up trends', 'Weekly, daily (last 60 days) and monthly charts'], ['funnel', 'Funnel', 'Conversion from level to level'], ['geo', 'States', 'US map, heat map or grid map, with bars or a table'], ['zips', 'ZIP codes', 'Top ZIP codes by sign-ups']];
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const listJoin = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const todayLong = () => { const t = new Date(); return MON[t.getMonth()] + ' ' + t.getDate() + ', ' + t.getFullYear(); };
@@ -1866,7 +2055,9 @@ function pdfModalHtml() {
     <div class="field"><label class="lbl" for="pf-by">Prepared by</label><input id="pf-by" class="inp" type="text" maxlength="80" value="${esc(P.by)}" data-pf="by"></div>
     <div class="field"><label class="lbl" for="pf-note">Note for readers <span style="text-transform:none;letter-spacing:0;font-weight:500">(optional, shown on page 1)</span></label><textarea id="pf-note" class="inp" rows="3" maxlength="${PDF_NOTE_MAX}" data-pf="note" placeholder="e.g. Level 2 sign-ups picked up after the Oct 12 email.">${esc(P.note)}</textarea><div class="hint" id="pf-count" style="text-align:end">${P.note.length} / ${PDF_NOTE_MAX}</div></div>
     <div class="grid2"><div class="field"><span class="lbl">Layout</span>${seg('orient', [['landscape', 'Landscape'], ['portrait', 'Portrait']])}</div><div class="field"><span class="lbl">Colors</span>${seg('theme', [['light', 'Light'], ['dark', 'Dark']])}<div class="hint">${P.theme === 'light' ? 'Prints best on paper' : 'Matches the dashboard'}</div></div></div>
-    <div class="field"><span class="lbl">States page shows</span>${seg('stateView', [['map', 'Grid map + table'], ['bars', 'Bar chart'], ['both', 'Grid map + bar chart']])}<div class="hint">${P.stateView === 'bars' ? 'Ranked bars for the top states: easiest to read in black and white.' : P.stateView === 'both' ? 'The grid map next to ranked bars for the top states.' : 'The grid map next to a table of the top states.'}</div></div>
+    <div class="field"><span class="lbl">States page shows</span>${seg('stateView', [['map', 'Map + table'], ['bars', 'Bar chart'], ['both', 'Map + bar chart']])}<div class="hint">${P.stateView === 'bars' ? 'Ranked bars for the top states: easiest to read in black and white.' : P.stateView === 'both' ? 'The map next to ranked bars for the top states.' : 'The map next to a table of the top states.'}</div></div>
+    ${P.stateView !== 'bars' ? `<div class="grid2"><div class="field"><span class="lbl">Map</span>${seg('mapStyle', [['us', 'US map'], ['heat', 'Heat map'], ['grid', 'Grid map']])}</div><div class="field"><span class="lbl">Map shows</span>${seg('mapMetric', metricOptions().filter(o => o[0] === 'tot' || o[0] === shareCode() || o[0] === 'share').map(o => [o[0], o[0] === 'tot' ? 'All levels' : o[0] === 'share' ? o[1] : shareLevel()]))}</div></div>
+    ${P.mapStyle !== 'grid' ? `<div class="field"><span class="lbl">Dealers on the map</span>${DEALERS.length ? seg('dealers', [['yes', `Show ${plural(DEALERS.length, 'dealer')}`], ['no', 'Leave them off']]) : `<div class="hint" style="margin-top:0">No dealers listed yet. Add them from the Geography map (Manage dealers).</div>`}</div>` : ''}` : ''}
     <div class="field"><span class="lbl">Data notes at the end</span><div class="seg" role="group">${[['yes', 'Include data notes'], ['no', 'Leave them out']].map(o => { const on = (o[0] === 'yes') === !!P.sec.notes; return `<button type="button" class="${on ? 'on' : ''}" data-action="pdf-notes" data-v="${o[0]}" aria-pressed="${on}">${o[1]}</button>`; }).join('')}</div><div class="hint">${P.sec.notes ? 'Adds definitions and data caveats (repeat sends, the first load, location coverage) after the ZIP codes.' : 'The report ends with the ZIP codes. Definitions and data caveats are left out.'}</div></div>
     <div class="field"><span class="lbl">Include</span><div class="pdfsecs"><div class="pdfsec on fixed"><span class="ck">${icon('check', 9)}</span><div><b>Summary</b><small>Headline numbers and key takeaways · always included</small></div></div>${PDF_SECTIONS.map(([k, n, d]) => { const on = !!P.sec[k]; return `<button type="button" class="pdfsec${on ? ' on' : ''}" data-action="pdf-sec" data-v="${k}" aria-pressed="${on}"><span class="ck">${on ? icon('check', 9) : ''}</span><div><b>${n}</b><small>${d}</small></div></button>`; }).join('')}</div></div>
     <div class="calcline"><b>Uses the current filters:</b> ${esc(scopeText().join(' · '))} · ${fmt0(UI.mode === 'people' ? uniqP(E).size : E.length)} ${unitWord()}</div>
@@ -1915,6 +2106,12 @@ function takeaways(E) {
     const top5 = sum(st.slice(0, 5).map(x => x.n));
     out.push(`<b>${listJoin(st.slice(0, 3).map(x => esc(STATE_NAMES[x.k] || x.k)))}</b> ${st.length > 1 ? 'lead the states' : 'is the only state'} (${st.slice(0, 3).map(x => fmt0(x.n)).join(', ')}); the top 5 hold ${pctS(top5, G.located)} of ${unit} with a location. ${pctS(G.located, G.all)} have a State and ZIP on file.`);
   }
+  const sc = shareCode(), s3 = Array.from(G.st.entries()).map(([k, a]) => ({ k, n: levelCount(a, sc) })).filter(x => x.n).sort((a, b) => b.n - a.n || a.k.localeCompare(b.k));
+  if (DATA.present.has(sc) && UI.lv[sc] !== false && s3.length) {
+    let l3Loc = 0; G.st.forEach(a => { l3Loc += levelCount(a, sc); });
+    const EB = UI.state || UI.zip ? events({ noGeo: true }) : E, cov = GEO.z5 && DEALERS.length ? dealerCoverage(EB) : null;
+    out.push(`<b>${shareLevel()}</b> is strongest in ${listJoin(s3.slice(0, 3).map(x => `${esc(STATE_NAMES[x.k] || x.k)} (${fmt0(x.n)})`))}; ${pctS(l3Loc, G.located)} of ${unit} with a location reached ${shareLevel()}.${cov && cov.n ? ` ${pctS(cov.w100, cov.n)} of them live within 100 miles of a listed dealer.` : ''}`);
+  }
   return out;
 }
 function rpChart(E, g, title, sub, height, rng) {
@@ -1936,12 +2133,21 @@ function rpFunnel(E) {
     <div class="rp-foot">Conversion = people at both levels ÷ people at the earlier level. Days are by ${esc(basisLabel().toLowerCase())}${UI.basis === 'created' && DATA.initialLoad ? '; the first load stretches the L1 → L2 gaps' : ''}.${F.hasL3 ? '' : ' No Level 3 (Ready to Buy) records in this data yet.'}</div></div>`;
 }
 function rpStateData(E) { return geoAgg(UI.state || UI.zip ? events({ noGeo: true }) : E); }
+function pdfNeedsZips() { const P = UI.pdf; return P.sec.geo && P.stateView !== 'bars' && (P.mapStyle === 'heat' || (P.mapStyle === 'us' && P.dealers === 'yes' && DEALERS.length > 0)); }
 function rpMap(E, light) {
-  const G = rpStateData(E), color = '#E10A1D';
-  let max = 0; G.st.forEach(a => { if (a.tot > max) max = a.tot; });
-  const off = Array.from(G.st.keys()).filter(s => !TILE[s]);
-  return `<div class="rp-card rp-mapcard"><div class="rp-ch"><h3>Sign-ups by state</h3><span>${fmt0(G.located)} of ${fmt0(G.all)} ${unitWord()} have a location (${pctS(G.located, G.all)})</span></div>${tileMapHtml(G, 'tot', color, max, { print: true, light })}
-    <div class="scale"><span>1</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${fmt0(max)} ${unitWord()}</span><span>· One square per state, in its rough map position</span>${off.length ? `<span>· Not shown: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}${UI.state && UI.state !== '__none' ? `<span>· ${esc(STATE_NAMES[UI.state] || UI.state)} outlined (report filtered to it)</span>` : ''}</div></div>`;
+  const P = UI.pdf, EB = UI.state || UI.zip ? events({ noGeo: true }) : E, G = geoAgg(EB);
+  const m = metricOptions().some(o => o[0] === P.mapMetric) ? P.mapMetric : 'tot', color = metricColor(m);
+  let max = 0; G.st.forEach(a => { const v = mapMetricVal(a, m); if (v > max) max = v; });
+  if (m === 'share') max = 1;
+  const cover = `${fmt0(G.located)} of ${fmt0(G.all)} ${unitWord()} have a location (${pctS(G.located, G.all)})`;
+  const filt = UI.state && UI.state !== '__none' ? `<span>· Filtered to ${esc(STATE_NAMES[UI.state] || UI.state)}</span>` : '';
+  if (P.mapStyle === 'grid') {
+    const off = Array.from(G.st.keys()).filter(s => !TILE[s]);
+    return `<div class="rp-card rp-mapcard"><div class="rp-ch"><h3>${esc(metricTitle(m))}</h3><span>${cover}</span></div>${tileMapHtml(G, m, color, max, { print: true, light })}
+    <div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max) + ' ' + unitWord()}</span><span>· One square per state, in its rough map position</span>${off.length ? `<span>· Not shown: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}${filt}</div></div>`;
+  }
+  const heat = P.mapStyle === 'heat', dl = P.dealers === 'yes' && DEALERS.length > 0;
+  return `<div class="rp-card rp-mapcard"><div class="rp-ch"><h3>${esc(heat ? metricTitle(m).replace(' by state', ' by ZIP') : metricTitle(m))}</h3><span>${cover}</span></div><div class="mapwrap">${usMapSvg(EB, G, m, color, max, { print: true, light, heat, dealers: dl })}</div>${mapLegendHtml(EB, G, m, color, max, { heat, dealers: dl })}</div>`;
 }
 function rpBars(E, n) {
   const G = rpStateData(E), total = G.st.size;
@@ -1949,9 +2155,9 @@ function rpBars(E, n) {
 }
 function rpStates(E, n, narrow) {
   const G = geoAgg(UI.state || UI.zip ? events({ noGeo: true }) : E), lv = activeLevels();
-  const rows = geoRows(G.st, 'state').sort((a, b) => b.tot - a.tot || a.key.localeCompare(b.key));
-  const hasL2 = lv.some(l => l.code === 'L2') && lv.length > 1;
-  return `<div class="rp-card"><div class="rp-ch"><h3>Top ${Math.min(n, rows.length)} states</h3><span>of ${plural(rows.length, 'state')}</span></div><table class="t mini rp-t"><thead><tr><th>State</th>${lv.map(L => `<th class="num">${L.code}</th>`).join('')}<th class="num">Total</th>${hasL2 ? '<th class="num">L2 share</th>' : ''}${narrow ? '' : '<th class="num">Of located</th>'}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr${UI.state === r.key ? ' class="sel"' : ''}><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}${narrow ? '' : `<td class="num">${pctS(r.tot, G.located, 1)}</td>`}</tr>`).join('')}</tbody></table>${rows.length > n ? `<div class="rp-foot">${plural(rows.length - n, 'more state')}: ${fmt0(sum(rows.slice(n).map(r => r.tot)))} ${unitWord()} combined.</div>` : ''}</div>`;
+  const sc = shareCode(), rows = geoRows(G.st, 'state').sort((a, b) => (b[sc] || 0) - (a[sc] || 0) || b.tot - a.tot || a.key.localeCompare(b.key));
+  const hasL2 = lv.some(l => l.code === sc) && lv.length > 1;
+  return `<div class="rp-card"><div class="rp-ch"><h3>Top ${Math.min(n, rows.length)} states</h3><span>of ${plural(rows.length, 'state')}</span></div><table class="t mini rp-t"><thead><tr><th>State</th>${lv.map(L => `<th class="num">${L.code}</th>`).join('')}<th class="num">Total</th>${hasL2 ? `<th class="num">${sc} share</th>` : ''}${narrow ? '' : '<th class="num">Of located</th>'}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr${UI.state === r.key ? ' class="sel"' : ''}><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}${narrow ? '' : `<td class="num">${pctS(r.tot, G.located, 1)}</td>`}</tr>`).join('')}</tbody></table>${rows.length > n ? `<div class="rp-foot">${plural(rows.length - n, 'more state')}: ${fmt0(sum(rows.slice(n).map(r => r.tot)))} ${unitWord()} combined.</div>` : ''}</div>`;
 }
 function rpZips(E, n, split, names) {
   const G = geoAgg(E), lv = activeLevels();
@@ -2159,8 +2365,14 @@ const ACTIONS = {
   'pdf-opt': el => { UI.pdf[el.dataset.k] = el.dataset.v; renderModal(); },
   'pdf-notes': el => { UI.pdf.sec.notes = el.dataset.v === 'yes'; renderModal(); },
   'pdf-sec': el => { const k = el.dataset.v; UI.pdf.sec[k] = !UI.pdf.sec[k]; renderModal(); },
-  'pdf-preview': () => { UI.modal = null; renderModal(); openPreview(); },
-  'pdf-print': () => { UI.modal = null; renderModal(); printReport(); },
+  'pdf-preview': async () => { UI.modal = null; renderModal(); if (pdfNeedsZips()) await loadZips(); openPreview(); },
+  'pdf-print': async () => { UI.modal = null; renderModal(); if (pdfNeedsZips()) await loadZips(); printReport(); },
+  tog: el => { const k = el.dataset.k; UI[k] = !UI[k]; render(); },
+  'dealers-open': () => { UI.modal = { type: 'dealers' }; closeMenus(); renderModal(); if (!GEO.z5) loadZips(); const f = document.getElementById('dl-paste'); if (f) f.focus(); },
+  'dl-add-paste': () => { const M = UI.modal; if (!M) return; const P = parseDealers(M.paste); if (!P.rows.length) { M.msg = P.bad.length ? `Couldn't read ${plural(P.bad.length, 'line')}: each line needs a name and a 5 digit ZIP.` : 'Paste one dealer per line first.'; M.err = true; renderModal(); return; } addDealerRows(P.rows, 'they').then(() => { if (P.bad.length && UI.modal) { UI.modal.msg += ` Skipped ${plural(P.bad.length, 'line')} without a name and 5 digit ZIP.`; renderModal(); } }); },
+  'dl-add-crm': async () => { const M = UI.modal; if (!M) return; M.busy = true; renderModal(); try { const rows = await GRC.api.crmDealers(); M.busy = false; if (!rows.length) { M.msg = 'The Concierge CRM has no participating dealers with a ZIP.'; M.err = true; renderModal(); return; } await addDealerRows(rows, 'they'); } catch (e) { M.busy = false; M.msg = esc(e.message || 'Could not read the Concierge CRM dealers.'); M.err = true; renderModal(); } },
+  'dl-del': async el => { const M = UI.modal, id = el.dataset.id; try { await GRC.api.deleteDealer(id); DEALERS = DEALERS.filter(d => d.id !== id); if (M) { M.msg = 'Removed.'; M.err = false; } } catch (e) { if (M) { M.msg = esc(e.message); M.err = true; } } renderModal(); render(); },
+  'dl-clear': async () => { const M = UI.modal; if (!M || !confirm(`Remove all ${DEALERS.length} dealers from the map list?`)) return; try { await GRC.api.deleteAllDealers(); DEALERS = []; M.msg = 'All dealers removed.'; M.err = false; } catch (e) { M.msg = esc(e.message); M.err = true; } renderModal(); render(); },
   'pv-close': () => closePreview(),
   'modal-bg': (el, ev) => { if (ev.target === el) { UI.modal = null; renderModal(); } },
   import: () => { const f = document.getElementById('filepick'); if (f) { f.value = ''; f.click(); } },
@@ -2210,6 +2422,7 @@ let typeTimer = null;
 function onInput(ev) {
   const t = ev.target;
   if (t.id === 'gsearch') { renderSearch(t.value); return; }
+  if (t.id === 'dl-paste' && UI.modal && UI.modal.type === 'dealers') { UI.modal.paste = t.value; return; }
   if (t.dataset && t.dataset.pf) { UI.pdf[t.dataset.pf] = t.value; const c = document.getElementById('pf-count'); if (c && t.dataset.pf === 'note') c.textContent = t.value.length + ' / ' + PDF_NOTE_MAX; return; }
   const f = t.dataset && t.dataset.f;
   if (f === 'zipQ' || f === 'pq') { UI[f] = t.value; UI.page = 0; clearTimeout(typeTimer); typeTimer = setTimeout(render, 120); }

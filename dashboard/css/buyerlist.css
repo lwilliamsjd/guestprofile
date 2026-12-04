@@ -784,3 +784,38 @@ table.t.resp th{white-space:nowrap}
 .pxlist span{border:1px solid var(--input-border);border-radius:5px;padding:2px 7px;font-size:11.5px;background:var(--input)}
 @media (max-width:760px){.pxds{grid-template-columns:1fr}}
 .pxmsg{margin:-4px 0 14px}.pxmsg .xwarn:first-child,.pxmsg .xok:first-child{margin-top:0}
+
+/* ---------- US map (usmap.js): shaded states or ZIP heat, with dealer markers ---------- */
+.mapbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.usm{display:block;width:100%;height:auto;overflow:visible}
+.usm .sp{stroke:#0A0A0B;stroke-width:.8;vector-effect:non-scaling-stroke;fill-rule:evenodd}
+.usm .sp.click{cursor:pointer;transition:filter .12s}
+.usm .sp.click:hover{filter:brightness(1.4)}
+.usm .sp.on{stroke:#F4F4F5;stroke-width:2.2}
+.usm .nat{fill:none;stroke:#3F3F46;stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.usm .heat{pointer-events:none}
+.usm .lb{font-family:var(--font);font-size:17px;font-weight:800;fill:#ECECEF;text-anchor:middle;paint-order:stroke;stroke:#0A0A0B;stroke-width:4px;stroke-linejoin:round;pointer-events:none;letter-spacing:.02em}
+.usm .lb .v{font-size:15px;font-weight:700;fill:#D4D4DA}
+.usm .lb.z{fill:#5A5A62;stroke-width:3px;font-size:15px}
+.usm .lb.hi .v{fill:#FFFFFF}
+.usm .dl{fill:#FFFFFF;stroke:#0A0A0B;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.usm:not(.print) .dl{cursor:default}
+.usm:not(.print) .dl:hover{fill:#F5B841}
+.dlkey{vertical-align:-1px;fill:#FFFFFF;stroke:#0A0A0B;stroke-width:1.6}
+.heatkey{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:middle}
+.scale .sep{color:#3A3A41}
+.dlbtns{display:flex;flex-wrap:wrap;gap:8px}
+/* light (PDF on paper) */
+.usm.light .sp{stroke:#FFFFFF}
+.usm.light .nat{stroke:#A1A1AA}
+.usm.light .lb{fill:#18181B;stroke:#FFFFFF}
+.usm.light .lb .v{fill:#3F3F46}
+.usm.light .lb.z{fill:#B4B4BB}
+.usm.light .lb.hi{fill:#FFFFFF;stroke:rgba(24,24,27,.55)}
+.usm.light .lb.hi .v{fill:#FFFFFF}
+.usm.light .dl{fill:#18181B;stroke:#FFFFFF;stroke-width:1.8}
+.rp.light .dlkey{fill:#18181B;stroke:#FFFFFF}
+.rp.light .scale .sep{color:#C4C4CA}
+.rp .usm .lb{font-size:16px}
+.rp .usm .lb .v{font-size:14px}
+.rp-mapcard .scale{margin-top:6px}

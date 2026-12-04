@@ -2069,3 +2069,27 @@ notify pgrst, 'reload schema';
 -- ============================================================
 alter table guests add column if not exists delivery_options text[] not null default '{}';
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: DEALER LIST FOR THE MAP (Dec 2026, Rob)
+-- A list of dealerships (name, city, state, ZIP) shown as an overlay on the Sales Dashboard's
+-- US map and in its PDF. Anyone with Sales Dashboard access can see it; admins add and remove.
+-- Safe to run more than once.
+-- ============================================================
+create table if not exists dashboard_dealers (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  city text,
+  state text,
+  zip text,
+  created_by uuid references auth.users(id),
+  created_by_name text,
+  created_at timestamptz not null default now()
+);
+alter table dashboard_dealers enable row level security;
+drop policy if exists dash_dealers_read on dashboard_dealers;
+drop policy if exists dash_dealers_write on dashboard_dealers;
+create policy dash_dealers_read on dashboard_dealers for select to authenticated using (public.has_dashboard_access());
+create policy dash_dealers_write on dashboard_dealers for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on dashboard_dealers from anon;
+notify pgrst, 'reload schema';
