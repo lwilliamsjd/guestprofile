@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612041502";
+import { GRGT_LOGO } from "./logo.js?v=202612041507";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -169,13 +169,12 @@ const COLS = {
   inq: [
     { h: "Name", w: 150, c: (r) => `<b>${esc(r.name)}</b>` },
     { h: "Location", w: 105, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
-    { h: "Dealer relationship", w: 160, c: (r) => dealerCell(r.dealer) },
+    { h: "Dealer relationship", w: 190, c: (r) => dealerCell(r.dealer) },
     { h: "Tags", w: 125, c: tags },
     { h: "GIH", w: 60, c: gihCell },
     { h: "Toyota contact", w: 95, c: (r) => esc(r.handler) || `<span class="mut">—</span>` },
-    { h: "How", w: 82, c: (r) => `${esc(r.method)}${r.referred ? `<span class="mut"> · ${esc(r.referred)}</span>` : ""}` },
-    { h: "Timing", w: 58, c: (r) => esc(r.timing) || `<span class="mut">—</span>` },
-    { h: "Response", w: 64, c: (r) => esc(r.response) || `<span class="mut">—</span>` },
+    { h: "How", w: 106, c: (r) => `${esc(r.method)}${r.referred ? `<span class="mut"> · ${esc(r.referred)}</span>` : ""}` },
+    { h: "Timing", w: 68, c: (r) => esc(r.timing) || `<span class="mut">—</span>` },
     { h: "Received", w: 54, c: (r) => esc(fmtD(r.date)) },
   ],
   l3: [
