@@ -1039,6 +1039,10 @@ function geoAgg(E) {
 // Level 3 first (Dec 2026): the share measure is L3 share when the data has Level 3, else L2 share.
 const shareCode = () => DATA.present.has('L3') ? 'L3' : 'L2';
 const shareLevel = () => 'Level ' + shareCode().slice(1);
+// "% reached L3": of the people from a state (or ZIP, or week), the percent who reached Level 3. Named for what it is,
+// so it isn't read as a state's part of all Level 3 people (that's "% of all located").
+const shareLabel = () => '% reached ' + shareCode();
+const shareDef = (where) => `<b>${shareLabel()}</b> = of the ${UI.mode === 'people' ? 'people' : 'records'} from each ${where || 'state'}, the percent who reached ${shareLevel()}`;
 // people at a level (people mode, each person once) or records at a level (records mode)
 const levelCount = (a, code) => !a ? 0 : UI.mode === 'people' ? (a.pl && a.pl[code] ? a.pl[code].size : 0) : (a.lv[code] || 0);
 function mapMetricVal(a, m) {
@@ -1049,15 +1053,15 @@ function mapMetricVal(a, m) {
 }
 function metricOptions() {
   const sc = shareCode();
-  return [['tot', 'All']].concat(DATA.levels.filter(l => l.code !== 'OT').map(l => [l.code, l.code])).concat(DATA.levels.some(l => l.code === sc) ? [['share', sc + ' share']] : []);
+  return [['tot', 'All']].concat(DATA.levels.filter(l => l.code !== 'OT').map(l => [l.code, l.code])).concat(DATA.levels.some(l => l.code === sc) ? [['share', shareLabel()]] : []);
 }
 const metricColor = m => m === 'tot' ? '#E10A1D' : m === 'share' ? '#F5B841' : lvl(m).color;
-const metricTitle = m => m === 'tot' ? 'Sign-ups by state' : m === 'share' ? shareCode() + ' share by state' : `${lvl(m).code} · ${lvl(m).name} by state`;
+const metricTitle = m => m === 'tot' ? 'Sign-ups by state' : m === 'share' ? shareLabel() + ' by state' : `${lvl(m).code} · ${lvl(m).name} by state`;
 /* ---------- state views: grid map + ranked bars. Drawn by the dashboard itself; nothing is downloaded ---------- */
 function stateShade(v, max) { return v > 0 ? 0.12 + 0.78 * Math.sqrt(v / (max || 1)) : 0; }
 function stateTip(G, s, print) {
   const a = G.st.get(s), tot = a ? a.tot : 0;
-  return `${STATE_NAMES[s] || s}: ${fmt0(tot)} ${unitWord()}${a ? DATA.levels.map(L => `\n${L.code} ${L.name}: ${fmt0(levelCount(a, L.code))}`).join('') : ''}${a && a.tot ? `\n${shareCode()} share: ${pctS(levelCount(a, shareCode()), a.tot)}` : ''}${tot && !print ? '\nClick to filter to this state' : ''}`;
+  return `${STATE_NAMES[s] || s}: ${fmt0(tot)} ${unitWord()}${a ? DATA.levels.map(L => `\n${L.code} ${L.name}: ${fmt0(levelCount(a, L.code))}`).join('') : ''}${a && a.tot ? `\n${shareLabel()}: ${pctS(levelCount(a, shareCode()), a.tot)}` : ''}${tot && !print ? '\nClick to filter to this state' : ''}`;
 }
 function tileMapHtml(G, m, color, max, o) {
   o = o || {};
@@ -1096,7 +1100,7 @@ function stateBarsHtml(G, m, n, o) {
     const inner = `<span class="sb-l"><b>${r.s}</b> <span>${esc(STATE_NAMES[r.s] || '')}</span></span><span class="sb-t">${segs(r).filter(x => x[0] > 0).map(x => `<i style="width:${(x[0] / max * 100).toFixed(2)}%;background:${x[1]}"></i>`).join('')}</span><span class="sb-v">${m === 'share' ? pctS(r.v, 1) : fmt0(r.v)}${sub(r) ? `<small>${sub(r)}</small>` : ''}</span>`;
     return o.print ? `<div class="sb${UI.state === r.s ? ' on' : ''}">${inner}</div>` : `<button type="button" class="sb${UI.state === r.s ? ' on' : ''}" data-action="state" data-st="${r.s}" title="${esc(stateTip(G, r.s))}">${inner}</button>`;
   };
-  const legend = m === 'tot' ? (isP ? [['Level 1 only', L1c]].concat(hasL2 ? [['Reached Level 2', L2c]] : [], hasL3 ? [['Reached Level 3', L3c]] : []) : activeLevels().map(L => [L.code + ' · ' + L.name, L.color])) : m === 'share' ? [[`Share at ${shareLevel()}`, SH]] : [[m + ' · ' + lvl(m).name, lvl(m).color]];
+  const legend = m === 'tot' ? (isP ? [['Level 1 only', L1c]].concat(hasL2 ? [['Reached Level 2', L2c]] : [], hasL3 ? [['Reached Level 3', L3c]] : []) : activeLevels().map(L => [L.code + ' · ' + L.name, L.color])) : m === 'share' ? [[`% who reached ${shareLevel()}`, SH]] : [[m + ' · ' + lvl(m).name, lvl(m).color]];
   return `<div class="sbars${o.print ? ' print' : ''}">${top.map(row).join('')}</div><div class="legend">${legend.map(x => `<span><i class="dotc" style="background:${x[1]}"></i>${esc(x[0])}</span>`).join('')}${rows.length > top.length ? `<span class="muted">Top ${top.length} of ${rows.length} states${m === 'share' ? ' with 3 or more' : ''}</span>` : ''}</div>`;
 }
 function mapCard(E, o) {
@@ -1108,7 +1112,7 @@ function mapCard(E, o) {
   let h = `<div class="ch"><h3>${icon('pin', 16)}${o.title || metricTitle(m)}</h3><div class="ctrls">${segUI('stateView', [['us', 'US map'], ['grid', 'Grid map'], ['bars', 'Bar chart']], 'State view')}${segUI('mapMetric', metricOpts, 'Measure')}${o.export ? `<button type="button" class="btn sm" data-action="export-states">${icon('download', 13)}CSV</button>` : ''}</div></div>`;
   if (!G.all) return h + emptyState();
   const cover = `${fmt0(G.located)} of ${fmt0(G.all)} ${unitWord()} have a location (${pctS(G.located, G.all)})`;
-  const shareNote = m === 'share' ? ` ${shareCode()} share shows for states with 3 or more.` : '';
+  const shareNote = m === 'share' ? ` ${shareLabel()} shows for states with 3 or more.` : '';
   if (view === 'bars') {
     h += stateBarsHtml(G, m, o.big ? 25 : 15, {});
     h += `<div class="hint">${cover}. Click a bar to filter the whole dashboard to that state (click again to clear).</div>`;
@@ -1206,6 +1210,7 @@ function mapLegendHtml(EB, G, m, color, max, o) {
     if (cov && cov.n) parts.push(`<span class="sep">·</span><span><b>${pctS(cov.w100, cov.n)}</b> of ${shareLevel()} ${UI.mode === 'people' ? 'people' : 'records'} with a ZIP are within 100 miles of one</span>`);
   }
   parts.push(l3Def());
+  if (m === 'share') parts.push(`<span class="sep">·</span><span class="l3def">${shareDef()}</span>`);
   if (o.cover) parts.push(`<span class="sep">·</span><span>${o.cover}</span>`);
   if ((o.heat || o.dealers) && !GEO.z5) parts.push(`<span class="sep">·</span><span>${GEO.failed ? 'ZIP locations could not load; refresh to try again' : 'Loading ZIP locations…'}</span>`);
   return `<div class="scale">${parts.join('')}</div>`;
@@ -1312,10 +1317,11 @@ function stateTable(E) {
   const lv = DATA.levels;
   let h = `<div class="ch"><h3>${icon('layers', 16)}States</h3><div class="meta">${plural(rows.length, 'state')} · click a row to filter</div></div>`;
   if (!rows.length) return h + emptyState('No one in this view has a state on file.');
-  h += `<div class="tw scrollbox" style="max-height:560px"><table class="t mini"><thead><tr>${th('state', 'key', 'State')}${lv.map(L => th('state', L.code, L.code, 'num')).join('')}${th('state', 'tot', 'Total', 'num')}${lv.some(l => l.code === shareCode()) ? th('state', 'share', shareCode() + ' share', 'num') : ''}<th class="num">Of located</th></tr></thead><tbody>`;
+  h += `<div class="tw scrollbox" style="max-height:560px"><table class="t mini"><thead><tr>${th('state', 'key', 'State')}${lv.map(L => th('state', L.code, L.code, 'num')).join('')}${th('state', 'tot', 'Total', 'num')}${lv.some(l => l.code === shareCode()) ? th('state', 'share', '% reached<br>' + shareCode(), 'num') : ''}<th class="num">% of all<br>located</th></tr></thead><tbody>`;
   h += rows.map(r => `<tr class="click${UI.state === r.key ? ' sel' : ''}" data-action="state" data-st="${esc(r.key)}"><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${lv.some(l => l.code === shareCode()) ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}<td class="num">${pctS(r.tot, G.located, 1)}</td></tr>`).join('');
   if (G.none.tot) h += `<tr class="muted click" data-action="state" data-st="__none"><td>No location on file</td>${lv.map(L => `<td class="num">${fmt0(levelCount(G.none, L.code))}</td>`).join('')}<td class="num">${fmt0(G.none.tot)}</td>${lv.some(l => l.code === shareCode()) ? `<td class="num">${pctS(levelCount(G.none, shareCode()), G.none.tot)}</td>` : ''}<td class="num">—</td></tr>`;
   h += `</tbody></table></div>`;
+  if (lv.some(l => l.code === shareCode())) h += `<div class="hint">${shareDef()} · <b>% of all located</b> = the state's part of everyone with a location.</div>`;
   return h;
 }
 function zipCard(E, o) {
@@ -1329,7 +1335,7 @@ function zipCard(E, o) {
   let h = `<div class="ch"><h3>${icon('hash', 16)}${o.compact ? 'Top ZIP codes' : 'ZIP codes'}</h3><div class="ctrls">${o.compact ? `<span class="meta">${plural(G.zp.size, 'ZIP')}</span><button type="button" class="btn sm" data-action="tab" data-tab="geo">See all</button>` : `<span class="meta">${plural(totalZ, 'ZIP')}${q ? ' match' : ''}</span><button type="button" class="btn sm" data-action="export-zips">${icon('download', 13)}CSV</button>`}</div></div>`;
   if (!o.compact) h += `<div class="searchrow"><input id="zipq" class="inp" type="search" placeholder="Find a ZIP (prefix, e.g. 752) or a state (TX)" value="${esc(UI.zipQ)}" data-f="zipQ" aria-label="Find a ZIP code" autocomplete="off"></div>`;
   if (!rows.length) return h + emptyState(q ? 'No ZIP codes match that search.' : 'No one in this view has a ZIP on file.');
-  h += `<div class="tw${o.compact ? '' : ' scrollbox'}"><table class="t mini"><thead><tr>${th('zip', 'key', 'ZIP')}${th('zip', 'st', 'State')}${lv.map(L => th('zip', L.code, L.code, 'num')).join('')}${th('zip', 'tot', 'Total', 'num')}${o.compact ? '' : (lv.some(l => l.code === shareCode()) ? th('zip', 'share', shareCode() + ' share', 'num') : '')}</tr></thead><tbody>`;
+  h += `<div class="tw${o.compact ? '' : ' scrollbox'}"><table class="t mini"><thead><tr>${th('zip', 'key', 'ZIP')}${th('zip', 'st', 'State')}${lv.map(L => th('zip', L.code, L.code, 'num')).join('')}${th('zip', 'tot', 'Total', 'num')}${o.compact ? '' : (lv.some(l => l.code === shareCode()) ? th('zip', 'share', '% reached<br>' + shareCode(), 'num') : '')}</tr></thead><tbody>`;
   h += rows.slice(0, limit).map(r => `<tr class="click${UI.zip === r.key ? ' sel' : ''}" data-action="zip" data-zip="${esc(r.key)}" title="See the people in ${esc(r.key)}"><td class="code">${esc(r.key)}</td><td>${esc(r.st)}</td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${o.compact ? '' : (lv.some(l => l.code === shareCode()) ? `<td class="num">${pctS(r.share, 1)}</td>` : '')}</tr>`).join('');
   h += `</tbody></table></div>`;
   if (!o.compact && rows.length > 50) h += `<div class="pager"><span>Showing ${fmt0(Math.min(limit, rows.length))} of ${fmt0(rows.length)}</span><button type="button" class="btn sm" data-action="zip-all">${UI.zipAll ? 'Show top 50' : 'Show all ' + fmt0(rows.length)}</button></div>`;
@@ -1384,7 +1390,7 @@ function periodTable(T) {
   let h = cardHead('Period detail', 'cal', T ? `${plural(T.periods.length, UI.gran === 'daily' ? 'day' : UI.gran === 'weekly' ? 'week' : 'month')} · newest first` : '');
   if (!T) return h + emptyState();
   const sc = shareCode(), rows = periodRows(T).reverse(), hasL2 = T.series.some(s => s.code === sc);
-  h += `<div class="tw scrollbox"><table class="t mini"><thead><tr><th>${unit}</th>${T.series.map(s => `<th class="num"><span class="dotc" style="background:${s.color}"></span>${esc(s.code)}</th>`).join('')}<th class="num">Total</th>${hasL2 && T.series.length > 1 ? `<th class="num">${sc} share</th>` : ''}<th class="num">Running total</th><th class="num">vs prior</th></tr></thead><tbody>`;
+  h += `<div class="tw scrollbox"><table class="t mini"><thead><tr><th>${unit}</th>${T.series.map(s => `<th class="num"><span class="dotc" style="background:${s.color}"></span>${esc(s.code)}</th>`).join('')}<th class="num">Total</th>${hasL2 && T.series.length > 1 ? `<th class="num">% reached ${sc}</th>` : ''}<th class="num">Running total</th><th class="num">vs prior</th></tr></thead><tbody>`;
   h += rows.map(r => `<tr class="click" data-action="zoom" data-k="${r.k}" title="Zoom into this period"><td class="nowrap">${esc(UI.gran === 'weekly' ? D.dshort(r.k) : periodLabel(r.k, T.g, UI.gran === 'daily'))}${r.partial ? ' <span class="tag amber">In progress</span>' : ''}</td>${T.series.map(s => `<td class="num">${fmt0(r[s.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 && T.series.length > 1 ? `<td class="num">${pctS(r[sc] || 0, r.tot)}</td>` : ''}<td class="num">${fmt0(r.run)}</td><td class="num">${r.chg == null ? '<span class="muted">—</span>' : `<span class="delta ${r.chg >= 0 ? 'up' : 'down'}">${r.chg >= 0 ? '+' : '−'}${Math.abs(r.chg * 100).toFixed(0)}%</span>`}</td></tr>`).join('');
   h += `</tbody></table></div><div class="hint">Total adds the levels together. A person who reached both levels in one period counts once per level.</div>`;
   return h;
@@ -1416,7 +1422,7 @@ function vGeo() {
   h += `<div class="tiles">
     <div class="tile" style="box-shadow:inset 0 2px 0 ${lvl(sc).color}"><div class="big">${fmt0(l3Loc)}</div><div class="tl">${lvName} with a location</div><div class="ts">${pctS(l3Loc, l3Loc + l3None)} of ${lvName} ${unit} · ${fmt0(l3None)} without State/ZIP</div></div>
     <div class="tile" style="box-shadow:inset 0 2px 0 ${lvl(sc).color}"><div class="big">${top ? esc(top.key) : '—'}</div><div class="tl">Top state for ${lvName}</div><div class="ts">${top ? `${esc(STATE_NAMES[top.key] || top.key)} · ${fmt0(top[sc])} (${pctS(top[sc], l3Loc)}) · top 5 hold ${pctS(top5, l3Loc)}` : `No ${lvName} locations`}</div></div>
-    <div class="tile" style="box-shadow:inset 0 2px 0 #F5B841"><div class="big">${pctS(l3Loc, G.located)}</div><div class="tl">${sc} share</div><div class="ts">${fmt0(l3Loc)} of ${fmt0(G.located)} ${unit} with a location reached ${lvName}</div></div>
+    <div class="tile" style="box-shadow:inset 0 2px 0 #F5B841"><div class="big">${pctS(l3Loc, G.located)}</div><div class="tl">% reached ${sc}</div><div class="ts">${fmt0(l3Loc)} of ${fmt0(G.located)} ${unit} with a location reached ${lvName}</div></div>
     <div class="tile" style="box-shadow:inset 0 2px 0 ${lvl(sc).color}"><div class="big">${topZ ? esc(topZ.key) : '—'}</div><div class="tl">Top ZIP for ${lvName}</div><div class="ts">${topZ ? `${esc(topZ.st)} · ${fmt0(topZ[sc])}${ties > 0 ? ` · tied with ${plural(ties, 'other')}` : ''} · ${fmt0(z3.length)} ZIPs with ${sc}` : 'No ZIPs'}</div></div>
     <div class="tile"><div class="big">${fmt0(G.located)}</div><div class="tl">All ${unit} with a location</div><div class="ts">${pctS(G.located, G.all)} of ${fmt0(G.all)} · ${fmt0(rowsS.length)} states · ${fmt0(rowsZ.length)} ZIPs</div></div>
   </div>`;
@@ -1711,7 +1717,7 @@ const stamp = () => DATA.asOf.replace(/-/g, '');
 function exportTrend() {
   const T = trendData(events()); if (!T) return toast('Nothing to export for these filters.');
   const rows = periodRows(T);
-  downloadCSV(`gr-gt-buyer-list-${T.g}-${UI.basis}-${stamp()}.csv`, [['Period start', 'Period'].concat(T.series.map(s => s.code + ' ' + s.name), ['Total', shareCode() + ' share', 'Running total', 'In progress'])].concat(rows.map(r => [periodStart(r.k, T.g), periodLabel(r.k, T.g, true)].concat(T.series.map(s => r[s.code]), [r.tot, r.tot ? ((r[shareCode()] || 0) / r.tot).toFixed(3) : '', r.run, r.partial ? 'Yes' : '']))));
+  downloadCSV(`gr-gt-buyer-list-${T.g}-${UI.basis}-${stamp()}.csv`, [['Period start', 'Period'].concat(T.series.map(s => s.code + ' ' + s.name), ['Total', shareLabel(), 'Running total', 'In progress'])].concat(rows.map(r => [periodStart(r.k, T.g), periodLabel(r.k, T.g, true)].concat(T.series.map(s => r[s.code]), [r.tot, r.tot ? ((r[shareCode()] || 0) / r.tot).toFixed(3) : '', r.run, r.partial ? 'Yes' : '']))));
 }
 /* ---------- Excel export: unique people by ZIP code (one plain sheet, ready to import) ---------- */
 const XENC = new TextEncoder();
@@ -2031,8 +2037,8 @@ function fileModalHtml() {
 }
 function exportGeo(kind) {
   const G = geoAgg(events()), lv = DATA.levels;
-  if (kind === 'state') downloadCSV(`gr-gt-buyer-list-states-${stamp()}.csv`, [['State', 'Name'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', shareCode() + ' share'])].concat(geoRows(G.st, 'state').sort((a, b) => b.tot - a.tot).map(r => [r.key, STATE_NAMES[r.key] || ''].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
-  else downloadCSV(`gr-gt-buyer-list-zips-${stamp()}.csv`, [['ZIP', 'State'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', shareCode() + ' share'])].concat(geoRows(G.zp, 'zip').sort((a, b) => b.tot - a.tot).map(r => [r.key, r.st].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
+  if (kind === 'state') downloadCSV(`gr-gt-buyer-list-states-${stamp()}.csv`, [['State', 'Name'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', shareLabel()])].concat(geoRows(G.st, 'state').sort((a, b) => b.tot - a.tot).map(r => [r.key, STATE_NAMES[r.key] || ''].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
+  else downloadCSV(`gr-gt-buyer-list-zips-${stamp()}.csv`, [['ZIP', 'State'].concat(lv.map(L => L.code + ' ' + L.name), ['Total', shareLabel()])].concat(geoRows(G.zp, 'zip').sort((a, b) => b.tot - a.tot).map(r => [r.key, r.st].concat(lv.map(L => r[L.code]), [r.tot, r.share.toFixed(3)]))));
 }
 
 /* =====================================================================
@@ -2160,7 +2166,7 @@ function rpStates(E, n, narrow) {
   const G = geoAgg(UI.state || UI.zip ? events({ noGeo: true }) : E), lv = activeLevels();
   const sc = shareCode(), rows = geoRows(G.st, 'state').sort((a, b) => (b[sc] || 0) - (a[sc] || 0) || b.tot - a.tot || a.key.localeCompare(b.key));
   const hasL2 = lv.some(l => l.code === sc) && lv.length > 1;
-  return `<div class="rp-card"><div class="rp-ch"><h3>Top ${Math.min(n, rows.length)} states</h3><span>of ${plural(rows.length, 'state')}</span></div><table class="t mini rp-t"><thead><tr><th>State</th>${lv.map(L => `<th class="num">${L.code}</th>`).join('')}<th class="num">Total</th>${hasL2 ? `<th class="num">${sc} share</th>` : ''}${narrow ? '' : '<th class="num">Of located</th>'}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr${UI.state === r.key ? ' class="sel"' : ''}><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}${narrow ? '' : `<td class="num">${pctS(r.tot, G.located, 1)}</td>`}</tr>`).join('')}</tbody></table>${rows.length > n ? `<div class="rp-foot">${plural(rows.length - n, 'more state')}: ${fmt0(sum(rows.slice(n).map(r => r.tot)))} ${unitWord()} combined.</div>` : ''}</div>`;
+  return `<div class="rp-card"><div class="rp-ch"><h3>Top ${Math.min(n, rows.length)} states</h3><span>of ${plural(rows.length, 'state')}</span></div><table class="t mini rp-t"><thead><tr><th>State</th>${lv.map(L => `<th class="num">${L.code}</th>`).join('')}<th class="num">Total</th>${hasL2 ? `<th class="num">% reached<br>${sc}</th>` : ''}${narrow ? '' : '<th class="num">% of all<br>located</th>'}</tr></thead><tbody>${rows.slice(0, n).map(r => `<tr${UI.state === r.key ? ' class="sel"' : ''}><td><span class="code">${esc(r.key)}</span> <span class="muted">${esc(STATE_NAMES[r.key] || '')}</span></td>${lv.map(L => `<td class="num">${fmt0(r[L.code])}</td>`).join('')}<td class="num"><b>${fmt0(r.tot)}</b></td>${hasL2 ? `<td class="num">${pctS(r.share, 1)}</td>` : ''}${narrow ? '' : `<td class="num">${pctS(r.tot, G.located, 1)}</td>`}</tr>`).join('')}</tbody></table>${rows.length > n ? `<div class="rp-foot">${plural(rows.length - n, 'more state')}: ${fmt0(sum(rows.slice(n).map(r => r.tot)))} ${unitWord()} combined.</div>` : ''}${hasL2 ? `<div class="rp-foot rp-def">${shareDef()}${narrow ? '' : ` · <b>% of all located</b> = the state's part of everyone with a location`}.</div>` : ''}</div>`;
 }
 function rpZips(E, n, split, names) {
   const G = geoAgg(E), lv = activeLevels();

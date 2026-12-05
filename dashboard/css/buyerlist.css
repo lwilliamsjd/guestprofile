@@ -821,3 +821,8 @@ table.t.resp th{white-space:nowrap}
 .rp-mapcard .scale{margin-top:6px}
 .scale .l3def b{color:#FF4553}
 .rp.light .scale .l3def b{color:#D42A3F}
+.rp-foot.rp-def b{color:inherit;font-weight:800}
+/* compact tables: tighter header spacing so the two-line % columns fit their cards */
+table.t.mini th{letter-spacing:.05em}
+.rp-t th{letter-spacing:.04em !important;padding:5px 5px !important}
+.rp-t td{padding:4px 5px !important}
