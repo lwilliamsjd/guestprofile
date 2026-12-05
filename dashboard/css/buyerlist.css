@@ -819,3 +819,5 @@ table.t.resp th{white-space:nowrap}
 .rp .usm .lb{font-size:16px}
 .rp .usm .lb .v{font-size:14px}
 .rp-mapcard .scale{margin-top:6px}
+.scale .l3def b{color:#FF4553}
+.rp.light .scale .l3def b{color:#D42A3F}

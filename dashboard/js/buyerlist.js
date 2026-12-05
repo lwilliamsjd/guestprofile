@@ -1117,7 +1117,7 @@ function mapCard(E, o) {
   if (view === 'grid') {
     h += tileMapHtml(G, m, color, max, o);
     const off = Array.from(G.st.keys()).filter(s => !TILE[s]);
-    h += `<div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max)}</span><span class="sep" style="color:#3A3A41">·</span><span>${cover}</span>${off.length ? `<span class="sep" style="color:#3A3A41">·</span><span>Not on the map: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}</div>`;
+    h += `<div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max)}</span>${l3Def()}<span class="sep" style="color:#3A3A41">·</span><span>${cover}</span>${off.length ? `<span class="sep" style="color:#3A3A41">·</span><span>Not on the map: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}</div>`;
     h += `<div class="hint">One square per state, placed roughly where it sits on a map, so every state gets the same space. Hover for counts; click to filter the whole dashboard (click again to clear). Location is the latest State and ZIP on file for each person.${shareNote}</div>`;
     return h;
   }
@@ -1194,6 +1194,8 @@ function usMapSvg(EB, G, m, color, max, o) {
   return s + '</svg>';
 }
 const DIAMOND = `<svg width="12" height="12" viewBox="-7 -7 14 14" aria-hidden="true" class="dlkey"><path d="M0 -6L6 0L0 6L-6 0Z"/></svg>`;
+// Short definition of Level 3 for the map legends (screen and PDF)
+const l3Def = () => DATA.present.has('L3') ? `<span class="sep">·</span><span class="l3def"><b>L3</b> = ${esc(lvl('L3').name)}: completed the Level 3 (ready to buy) profile online</span>` : '';
 function mapLegendHtml(EB, G, m, color, max, o) {
   const parts = [];
   if (o.heat) parts.push(`<span class="heatkey" style="background:radial-gradient(circle,${hexA(color, .85)} 0,${hexA(color, .3)} 45%,transparent 70%)"></span><span>${m === 'tot' ? 'All sign-ups' : (m === 'share' ? shareLevel() : 'Level ' + m.slice(1))} by ZIP</span>`);
@@ -1203,6 +1205,7 @@ function mapLegendHtml(EB, G, m, color, max, o) {
     parts.push(`<span class="sep">·</span>${DIAMOND}<span>${DEALERS.length ? `${fmt0(pts)} dealer${pts === 1 ? '' : 's'}${pts < DEALERS.length ? ` (${fmt0(DEALERS.length - pts)} without a known ZIP)` : ''}` : 'No dealers listed yet'}</span>`);
     if (cov && cov.n) parts.push(`<span class="sep">·</span><span><b>${pctS(cov.w100, cov.n)}</b> of ${shareLevel()} ${UI.mode === 'people' ? 'people' : 'records'} with a ZIP are within 100 miles of one</span>`);
   }
+  parts.push(l3Def());
   if (o.cover) parts.push(`<span class="sep">·</span><span>${o.cover}</span>`);
   if ((o.heat || o.dealers) && !GEO.z5) parts.push(`<span class="sep">·</span><span>${GEO.failed ? 'ZIP locations could not load; refresh to try again' : 'Loading ZIP locations…'}</span>`);
   return `<div class="scale">${parts.join('')}</div>`;
@@ -2144,7 +2147,7 @@ function rpMap(E, light) {
   if (P.mapStyle === 'grid') {
     const off = Array.from(G.st.keys()).filter(s => !TILE[s]);
     return `<div class="rp-card rp-mapcard"><div class="rp-ch"><h3>${esc(metricTitle(m))}</h3><span>${cover}</span></div>${tileMapHtml(G, m, color, max, { print: true, light })}
-    <div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max) + ' ' + unitWord()}</span><span>· One square per state, in its rough map position</span>${off.length ? `<span>· Not shown: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}${filt}</div></div>`;
+    <div class="scale"><span>${m === 'share' ? '0%' : '1'}</span><span class="bar" style="background:linear-gradient(90deg,${hexA(color, .14)},${hexA(color, .9)})"></span><span>${m === 'share' ? '100%' : fmt0(max) + ' ' + unitWord()}</span>${l3Def()}<span>· One square per state, in its rough map position</span>${off.length ? `<span>· Not shown: ${off.map(s => `${esc(s)} ${fmt0(G.st.get(s).tot)}`).join(', ')}</span>` : ''}${filt}</div></div>`;
   }
   const heat = P.mapStyle === 'heat', dl = P.dealers === 'yes' && DEALERS.length > 0;
   return `<div class="rp-card rp-mapcard"><div class="rp-ch"><h3>${esc(heat ? metricTitle(m).replace(' by state', ' by ZIP') : metricTitle(m))}</h3><span>${cover}</span></div><div class="mapwrap">${usMapSvg(EB, G, m, color, max, { print: true, light, heat, dealers: dl })}</div>${mapLegendHtml(EB, G, m, color, max, { heat, dealers: dl })}</div>`;
