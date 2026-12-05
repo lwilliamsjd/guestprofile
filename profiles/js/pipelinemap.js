@@ -4,7 +4,7 @@
 // for a clicked state; the tables underneath show every state and Area. The map shapes are the Sales Dashboard's
 // bundled US map (no map service), so it looks the same on screen and when printed.
 import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH } from "../../dashboard/js/usmap.js";
-import { AREAS } from "./pipeline.js?v=202612041918";
+import { AREAS } from "./pipeline.js?v=202612041928";
 import { STATE_NAMES } from "../../crm/js/guestmap.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -15,9 +15,9 @@ const SMALL = new Set(["RI", "DE", "DC", "CT", "NJ", "MA", "NH", "VT", "MD"]);
 // One stage at a time on the map. Colors follow the site's map rules (Level 3 green, Inquiries red) and the
 // Concierge Recommendation colors; Applicants are blue so they don't read as a recommendation.
 export const MAP_STAGES = [
-  { key: "all", label: "Everyone", color: "#e0263f", desc: "everyone in the pipeline" },
-  { key: "l3", label: "Level 3", color: "#3ddc84", desc: "Level 3 profile online, not yet contacted" },
-  { key: "inq", label: "Inquiries", color: "#ff5a6e", desc: "in direct contact, not yet interviewed" },
+  { key: "all", label: "Everyone", color: "#b9bdc7", desc: "everyone in the pipeline" },
+  { key: "l3", label: "Level 3", color: "#1fb5ad", desc: "Level 3 profile online, not yet contacted" },
+  { key: "inq", label: "Inquiries", color: "#f2782a", desc: "in direct contact, not yet interviewed" },
   { key: "app", label: "Applicants", color: "#4d8bff", desc: "interviewed by the Concierge Team" },
   { key: "green", label: "Green", color: "#1f9d55", desc: "applicants recommended Approve" },
   { key: "yellow", label: "Yellow", color: "#d4a20b", desc: "applicants recommended Waitlist" },
@@ -87,7 +87,7 @@ function funnelPanel(o, title, sub) {
     <div class="pm-funnel">${F.map((f, i) => `
       <div class="pm-step">
         <div class="pm-step-top"><span class="pm-step-k">${f.k}</span><b>${f.n}</b>${f.of != null ? `<span class="pm-conv" title="${f.n} of ${f.of}">${pct(f.n, f.of)}</span>` : ""}</div>
-        <div class="pm-bar"><i style="width:${(f.n / max) * 100}%;background:${["#e0263f", "#ff5a6e", "#4d8bff", "#1f9d55"][i]}"></i></div>
+        <div class="pm-bar"><i style="width:${(f.n / max) * 100}%;background:${["#b9bdc7", "#f2782a", "#4d8bff", "#1f9d55"][i]}"></i></div>
         <div class="pm-step-sub">${f.sub}</div>
       </div>`).join("")}
     </div>
@@ -96,7 +96,7 @@ function funnelPanel(o, title, sub) {
 }
 
 // A compact progress bar of the stages (Level 3 → Inquiries → Applicants)
-const stackBar = (o) => (o.all ? `<span class="pm-stack" title="Level 3 ${o.l3} · Inquiries ${o.inq} · Applicants ${o.app}"><i style="flex:${o.l3};background:#3ddc84"></i><i style="flex:${o.inq};background:#ff5a6e"></i><i style="flex:${o.app};background:#4d8bff"></i></span>` : "");
+const stackBar = (o) => (o.all ? `<span class="pm-stack" title="Level 3 ${o.l3} · Inquiries ${o.inq} · Applicants ${o.app}"><i style="flex:${o.l3};background:#1fb5ad"></i><i style="flex:${o.inq};background:#f2782a"></i><i style="flex:${o.app};background:#4d8bff"></i></span>` : "");
 const recCell = (o) => (o.app ? `<span class="pm-recs"><span style="color:#3fcf7f">${o.green}</span><span style="color:#e8b923">${o.yellow}</span><span style="color:#ff6b7d">${o.red}</span></span>` : `<span class="muted">—</span>`);
 function rowsTable(rows, keyHead, opts = {}) {
   return `<div class="table-wrap pm-tw${opts.scroll ? " pm-scroll" : ""}"><table class="crm-table pm-table"><thead><tr><th>${keyHead}</th><th class="num">Level 3</th><th class="num">Inquiries</th><th class="num">Applicants</th><th class="num" title="Green · Yellow · Red">G · Y · R</th><th class="num">Total</th><th>Progress</th><th class="num" title="Inquiry or interview, of everyone">% contacted</th><th class="num" title="Green, of applicants interviewed">% approved</th></tr></thead>
@@ -133,7 +133,7 @@ export function pipelineMapHtml(PL, state) {
       </div>
       <div class="an-card span-12"><div class="an-head"><h2>By area</h2><span class="an-note">US Census areas</span></div>${rowsTable(areas, "Area")}</div>
       <div class="an-card span-12"><div class="an-head"><h2>By state</h2><span class="an-note">${states.length} states · click a row to focus it on the map</span></div>${rowsTable(states, "State", { click: true, sel, scroll: true })}
-        <div class="pm-pnote"><b>% contacted</b> = in an inquiry or interviewed, of everyone in the pipeline from there · <b>% approved</b> = Green, of the applicants interviewed · <span class="pm-stack pm-key"><i style="flex:1;background:#3ddc84"></i></span> Level 3 <span class="pm-stack pm-key"><i style="flex:1;background:#ff5a6e"></i></span> Inquiries <span class="pm-stack pm-key"><i style="flex:1;background:#4d8bff"></i></span> Applicants</div>
+        <div class="pm-pnote"><b>% contacted</b> = in an inquiry or interviewed, of everyone in the pipeline from there · <b>% approved</b> = Green, of the applicants interviewed · <span class="pm-stack pm-key"><i style="flex:1;background:#1fb5ad"></i></span> Level 3 <span class="pm-stack pm-key"><i style="flex:1;background:#f2782a"></i></span> Inquiries <span class="pm-stack pm-key"><i style="flex:1;background:#4d8bff"></i></span> Applicants</div>
       </div>
     </div>`;
 }
