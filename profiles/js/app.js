@@ -8,14 +8,14 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612041859";
+} from "./api.js?v=202612041918";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612041859";
-import { SUPABASE_URL } from "./config.js?v=202612041859";
+} from "./outputs.js?v=202612041918";
+import { SUPABASE_URL } from "./config.js?v=202612041918";
 
 const app = document.getElementById("app");
 
@@ -1675,7 +1675,8 @@ async function renderOutputs(route, seq) {
 // ============================================================
 // ANALYTICS
 // ============================================================
-const analyticsState = Object.assign({ status: "", vip: false, compare: "lfa" }, store.get("gtap-analytics") || {});
+const analyticsState = Object.assign({ status: "", vip: false, compare: "lfa", pm: { m: "all", sel: "" } }, store.get("gtap-analytics") || {});
+if (!analyticsState.pm) analyticsState.pm = { m: "all", sel: "" };
 const TWO_WORD_MAKES = ["land rover", "aston martin", "alfa romeo", "rolls royce", "range rover"];
 const MAKE_ALIASES = { gr: "Toyota", vw: "Volkswagen", mercedes: "Mercedes Benz", "mercedes-benz": "Mercedes Benz", benz: "Mercedes Benz", chevy: "Chevrolet", mclaren: "McLaren", bmw: "BMW", gmc: "GMC", "rolls-royce": "Rolls Royce", "range rover": "Land Rover" };
 function makeOf(vehicle) {
@@ -1713,10 +1714,18 @@ function weekStart(d) {
 
 async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
-  let all, inqs = null;
+  let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612041918"), import("./pipelinemap.js?v=202612041918")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
+  // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
+  const pipelineMap = () => {
+    if (!PM || !inqs) return "";
+    const PL = PM.assemblePipeline({ applicants: all, inquiries: inqs });
+    if (analyticsState.vip) { ["app", "inq", "l3"].forEach((k) => { PL[k] = PL[k].filter((r) => r.vip); }); PL.all = [...PL.app, ...PL.inq, ...PL.l3]; }
+    return PM.pipelineMapHtml(PL, analyticsState.pm);
+  };
 
   let drawer = null; // { title, rows }
 
@@ -1946,13 +1955,13 @@ async function renderAnalytics(seq) {
         <div class="kpi"><span class="kpi-num">${avgGarage}</span><span class="kpi-label">Avg garage size</span></div>
         <div class="kpi"><span class="kpi-num">${avgMiles}</span><span class="kpi-label">Avg miles / yr</span></div>
       </div>
+      ${pipelineMap()}
       <div class="an-section-title">Who they are</div>
       <div class="an-grid">
         ${columns("Age Ranges", age, { cls: "span-5" })}
         ${hero("LFA Ownership", lfa[0], lfa[1], "currently own or have owned a Lexus LFA", { cls: "span-3" })}
         ${tiles("Profile Signals", flags, { cls: "span-4 tiles-stack" })}
-        ${hbars("Top States", states, { cls: "span-7", ranked: true, note: "Top 10" })}
-        ${split("LFA Experience", lfaExp, { cls: "span-5" })}
+        ${split("LFA Experience", lfaExp, { cls: "span-12" })}
       </div>
       <div class="an-section-title">What they want</div>
       <div class="an-grid">
@@ -2019,6 +2028,8 @@ async function renderAnalytics(seq) {
       XLSX.writeFile(wb, `GR GT Applicant Analytics ${todayISO()}.xlsx`, { cellDates: true });
       markExported();
     });
+    main.querySelectorAll("[data-pm-m]").forEach((b) => b.addEventListener("click", () => { analyticsState.pm = { ...analyticsState.pm, m: b.dataset.pmM }; draw(); }));
+    main.querySelectorAll("[data-pm-st]").forEach((el) => el.addEventListener("click", () => { const st = el.dataset.pmSt; analyticsState.pm = { ...analyticsState.pm, sel: st && analyticsState.pm.sel !== st ? st : "" }; draw(); }));
     main.querySelector("#an-compare").addEventListener("change", (e) => { analyticsState.compare = e.target.value; draw(); });
     main.querySelector("#an-status").addEventListener("change", (e) => { analyticsState.status = e.target.value; draw(); });
     main.querySelector("#an-vip").addEventListener("click", () => { analyticsState.vip = !analyticsState.vip; draw(); });
@@ -2800,7 +2811,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041859");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041918");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3246,7 +3257,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041859");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612041918");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3312,18 +3323,15 @@ async function renderL3Import(seq, pending = false) {
 function inquiryAnalyticsHtml(everyone) {
   if (!everyone) return "";
   const inqs = everyone.filter((r) => srcOf(r) === "direct"), web = everyone.filter((r) => srcOf(r) === "website");
-  const REG = { Northeast: "CT ME MA NH RI VT NJ NY PA", Midwest: "IL IN MI OH WI IA KS MN MO NE ND SD", South: "DE DC FL GA MD NC SC VA WV AL KY MS TN AR LA OK TX PR", West: "AZ CO ID MT NV NM UT WY AK CA HI OR WA" };
-  const regionOf = (st) => Object.keys(REG).find((r) => REG[r].split(" ").includes(String(st || "").toUpperCase())) || "No location";
   const total = inqs.length, open = inqs.filter((r) => r.status !== "Moved").length, moved = total - open;
   const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-  const regions = ["South", "Northeast", "West", "Midwest", "No location"].map((r) => ({ r, n: inqs.filter((q) => regionOf(q.state) === r).length })).filter((x) => x.r !== "No location" || x.n);
   const methods = INQ_METHODS.map((m) => ({ m, n: inqs.filter((q) => (q.method || "Other") === m).length }));
   const bar = (label, n, max) => `<div class="hbar static"><span class="hbar-text"><span class="hbar-label">${escapeHtml(label)}</span><span class="hbar-num">${n}<span class="hbar-pct">${total ? Math.round((n / total) * 100) : 0}%</span></span></span><span class="hbar-track"><span class="hbar-fill" style="width:${max ? (n / max) * 100 : 0}%"></span></span></div>`;
-  const rMax = Math.max(1, ...regions.map((x) => x.n)), mMax = Math.max(1, ...methods.map((x) => x.n));
+  const mMax = Math.max(1, ...methods.map((x) => x.n));
   return `
       <div class="an-section-title">Direct inquiries</div>
       <div class="an-grid">
-        <div class="an-card span-4">
+        <div class="an-card span-6">
           <div class="an-head"><h2>Inquiries</h2><span class="an-note">Guests who reached out directly</span></div>
           <div class="inq-stats">
             <a href="#/inquiries" class="inq-stat"><b>${total}</b><span>Total</span></a>
@@ -3340,8 +3348,7 @@ function inquiryAnalyticsHtml(everyone) {
             <button class="btn btn-primary" id="inq-map-btn" type="button" ${everyone.length ? "" : "disabled"}>${I.doc}Map report (PDF)</button>
           </div>
         </div>
-        <div class="an-card span-4"><div class="an-head"><h2>By area</h2></div>${total ? `<div class="hbars">${regions.map((x) => bar(x.r, x.n, rMax)).join("")}</div>` : `<div class="an-empty">Nothing recorded yet</div>`}</div>
-        <div class="an-card span-4"><div class="an-head"><h2>How they reached out</h2></div>${total ? `<div class="hbars">${methods.map((x) => bar(x.m, x.n, mMax)).join("")}</div>` : `<div class="an-empty">Nothing recorded yet</div>`}</div>
+        <div class="an-card span-6"><div class="an-head"><h2>How they reached out</h2></div>${total ? `<div class="hbars">${methods.map((x) => bar(x.m, x.n, mMax)).join("")}</div>` : `<div class="an-empty">Nothing recorded yet</div>`}</div>
       </div>`;
 }
 
@@ -3353,7 +3360,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612041859"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612041918"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3423,7 +3430,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041859");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612041918");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

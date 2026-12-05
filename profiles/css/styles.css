@@ -923,3 +923,55 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .inq-check-me.on .tc-box { background: var(--blue); border-color: var(--blue); }
 .pl-table .tg.me { color: var(--blue); border-color: currentColor; }
 @media (max-width: 480px) { .inq-tags-row { grid-template-columns: 1fr; } }
+
+/* ---------- Analytics: Pipeline across the country (js/pipelinemap.js) ---------- */
+.pm-head { flex-wrap: wrap; }
+.pm-ctrls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -4px 0 14px; }
+.pm-chip { padding: 6px 11px; font-size: 12.5px; }
+.pm-chip .muted { font-weight: 600; }
+.pm-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.pm-sep { width: 1px; height: 22px; background: var(--border-strong); margin: 0 4px; }
+.pm-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
+.pm-mapwrap { min-width: 0; }
+.pmap { display: block; width: 100%; height: auto; }
+.pmap .sp { stroke: #0a0a0b; stroke-width: .8; vector-effect: non-scaling-stroke; fill-rule: evenodd; }
+.pmap .sp.click { cursor: pointer; transition: filter .12s; }
+.pmap .sp.click:hover { filter: brightness(1.4); }
+.pmap .sp.on { stroke: #f2f2f3; stroke-width: 2.2; }
+.pmap .nat { fill: none; stroke: #3f3f46; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pmap .lb { font-family: inherit; font-size: 17px; font-weight: 800; fill: #ececef; text-anchor: middle; paint-order: stroke; stroke: #0a0a0b; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.pmap .lb .v { font-size: 15px; font-weight: 700; fill: #d4d4da; }
+.pmap .lb.z { fill: #55555c; stroke-width: 3px; font-size: 15px; }
+.pmap .lb.hi .v { fill: #fff; }
+.pm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--grey); margin-top: 8px; }
+.pm-legend .sep { color: var(--border-strong); }
+.pm-scale { display: inline-block; width: 110px; height: 8px; border-radius: 4px; }
+.pm-def { color: var(--green); }
+.pm-panel { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.pm-ptitle { font-size: 16px; font-weight: 800; }
+.pm-psub { font-size: 12px; color: var(--grey-dim); margin: 3px 0 12px; }
+.pm-clear { background: none; border: 0; color: var(--grey); font: inherit; font-size: 12px; padding: 0; cursor: pointer; }
+.pm-clear:hover { color: var(--text); }
+.pm-funnel { display: flex; flex-direction: column; gap: 14px; }
+.pm-step-top { display: flex; align-items: baseline; gap: 8px; }
+.pm-step-k { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--grey); flex: 1; }
+.pm-step-top b { font-size: 20px; font-weight: 800; }
+.pm-conv { font-size: 12px; font-weight: 700; color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 20px; padding: 1px 8px; min-width: 42px; text-align: center; }
+.pm-bar { height: 10px; background: var(--panel); border-radius: 5px; overflow: hidden; margin: 6px 0 4px; }
+.pm-bar i { display: block; height: 100%; border-radius: 5px; min-width: 2px; }
+.pm-step-sub { font-size: 11.5px; color: var(--grey-dim); }
+.pm-pnote { font-size: 11.5px; color: var(--grey-dim); margin-top: 14px; line-height: 1.5; }
+.pm-pnote b { color: var(--grey); }
+.pm-table td, .pm-table th { white-space: nowrap; }
+.pm-table th { font-size: 10.5px; }
+.pm-table tr.click { cursor: pointer; }
+.pm-table tr.sel td { background: rgba(224,38,63,.1); }
+.pm-scroll { max-height: 440px; overflow: auto; }
+.pm-stack { display: inline-flex; width: 90px; height: 8px; border-radius: 4px; overflow: hidden; gap: 1px; vertical-align: middle; background: var(--border); }
+.pm-stack i { display: block; min-width: 2px; }
+.pm-stack.pm-key { width: 14px; margin: 0 2px 0 8px; }
+.pm-recs { display: inline-flex; gap: 8px; font-weight: 700; }
+@media (max-width: 1100px) { .pm-body { grid-template-columns: 1fr; } }
+@media print { .pm-scroll { max-height: none; overflow: visible; } .pmap .lb { stroke: #fff; fill: #111; } }
+.pm-table td { padding-top: 9px; padding-bottom: 9px; }
+.pm-stack { width: 140px; }
