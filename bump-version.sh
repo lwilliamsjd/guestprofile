@@ -19,4 +19,8 @@ done
 for f in crm/js/*.js; do
   sed -i -E "s#(from \"\.\./\.\./profiles/js/[a-z0-9-]+\.js)(\?v=[0-9]+)?\"#\1?v=$V\"#g" "$f"
 done
+# the sitewide search lives in crm/js and is imported by Guest Tracker and Sales Dashboard; version it there too
+for f in profiles/js/app.js dashboard/js/app.js; do
+  sed -i -E "s#((from |import\\()\"\.\./\.\./crm/js/sitesearch\.js)(\?v=[0-9]+)?\"#\1?v=$V\"#g" "$f"
+done
 echo "version $V"

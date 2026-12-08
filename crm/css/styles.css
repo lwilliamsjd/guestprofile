@@ -1067,21 +1067,6 @@ button.legend-item:hover { color: var(--text); }
 .search-trigger:hover { border-color: var(--border-strong); color: var(--text); }
 .search-trigger svg { width: 14px; height: 14px; }
 .search-kbd { font-size: 10px; color: var(--grey-dim); border: 1px solid var(--border-strong); border-radius: 4px; padding: 1px 5px; letter-spacing: 0.04em; }
-#search-root .gs-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 70; }
-.gs-box { position: fixed; top: 10vh; left: 50%; transform: translateX(-50%); width: min(720px, 94vw); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; z-index: 71; box-shadow: 0 30px 80px rgba(0,0,0,0.6); overflow: hidden; }
-.gs-input-wrap { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.gs-input-wrap svg { width: 18px; height: 18px; color: var(--red); }
-.gs-input-wrap input { flex: 1; background: transparent; border: 0; color: var(--text); font-size: 16px; outline: none; }
-.gs-results { max-height: 60vh; overflow: auto; padding: 6px; }
-.gs-hint { padding: 18px 12px; font-size: 13px; }
-.gs-group { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--grey-dim); padding: 10px 10px 4px; }
-.gs-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; color: var(--text); }
-.gs-row:hover, .gs-row.active { background: var(--panel-3); text-decoration: none; }
-.gs-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.gs-title { font-weight: 600; font-size: 14px; }
-.gs-snippet { font-size: 13px; color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gs-snippet mark { background: rgba(224,38,63,0.3); color: var(--text); border-radius: 3px; padding: 0 2px; }
-.gs-row .method-badge { flex-shrink: 0; }
 
 /* ---- today panel ---- */
 .today-panel { background: linear-gradient(180deg, var(--panel) 0%, #121214 100%); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }

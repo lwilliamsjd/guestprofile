@@ -1667,7 +1667,18 @@ async function bootData() {
     }
   } catch (e) { UI.loadError = e && e.message ? e.message : 'Could not load the buyer list.'; }
   UI.booting = false; render();
+  openPersonFromHash();
 }
+// Sitewide search links here as #person=<email>: open that person once the list is loaded.
+function openPersonFromHash() {
+  const m = /^#person=(.+)$/.exec(location.hash || ''); if (!m || !DATA) return;
+  let key = ''; try { key = decodeURIComponent(m[1]).trim().toLowerCase(); } catch (e) { return; }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+  const p = DATA.people.find(x => x.key === key);
+  if (!p) { toast('That person is not in the current buyer list view.'); return; }
+  UI.modal = { key: p.key }; closeMenus(); renderModal();
+}
+window.addEventListener('hashchange', () => { if (!UI.booting) openPersonFromHash(); });
 
 /* ---------- import cleaning: what is kept from the FileMaker export ---------- */
 // Left out for now (agreed Dec 2026, can change): phones, street addresses, Acxiom income,
@@ -2306,7 +2317,7 @@ function renderTopbar() {
   const p = GRC.profile || {}, ini = String(p.full_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   tb.innerHTML = `<div class="tool-switch" role="tablist" aria-label="Switch tool"><span class="brand-dot"></span>${p.crm_access === false ? '' : '<a href="../crm/" class="ts-opt" data-tool="crm" role="tab" aria-selected="false"><span class="ts-long">Concierge </span>CRM</a>'}<a href="../profiles/" class="ts-opt" data-tool="profiles" role="tab" aria-selected="false"><span class="ts-long">Guest </span>Tracker</a><a href="../dashboard/" class="ts-opt on" data-tool="dashboard" role="tab" aria-selected="true"><span class="ts-long">Sales </span>Dashboard</a></div>
     <nav class="nav" id="tabs" aria-label="Sections"></nav>
-    <div class="user-area"><div style="position:relative"><label class="searchbox">${icon('search', 14)}<input id="gsearch" type="search" placeholder="Search people or ZIP" autocomplete="off" aria-label="Search people or ZIP"><span class="kbd">Ctrl K</span></label><div id="gresults"></div></div>
+    <div class="user-area">${GRC.siteSearchButton ? GRC.siteSearchButton() : ''}<div style="position:relative"><label class="searchbox">${icon('search', 14)}<input id="gsearch" type="search" placeholder="Search people or ZIP" autocomplete="off" aria-label="Search people or ZIP"><span class="kbd">Ctrl K</span></label><div id="gresults"></div></div>
     <a class="user-chip" href="../profiles/#/account" title="Account"><span class="user-avatar">${esc(ini)}</span><span class="user-name">${esc(p.full_name || '')}</span>${p.is_admin ? '<span class="admin-tag">Admin</span>' : ''}</a><button type="button" class="grc-btn grc-btn-ghost" id="logout-btn" aria-label="Log out">Log Out</button></div>`;
   tb.querySelectorAll('.ts-opt').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('grc-last-tool', a.dataset.tool); } catch (e) { /* ignore */ } }));
   const lo = document.getElementById('logout-btn'); if (lo && GRC.signOut) lo.addEventListener('click', () => GRC.signOut());

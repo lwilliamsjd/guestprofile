@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612041931";
+import { supabase } from "./supabase-client.js?v=202612081842";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
@@ -155,30 +155,6 @@ export async function findDuplicateMeisters({ name, dealership, phone, email }, 
 }
 
 // Global search: Meisters by any profile field, plus logged notes by text.
-export async function searchEverything(q, limit = 15) {
-  const term = q.replace(/[,()%]/g, " ").trim();
-  if (!term) return { meisters: [], notes: [] };
-  const like = `%${term}%`;
-  const [ms, ns] = await Promise.all([
-    supabase
-      .from("meisters")
-      .select("id, name, dealership, job_title, city, state, phone, email, status, concierge")
-      .is("deleted_at", null)
-      .or(`name.ilike.${like},dealership.ilike.${like},job_title.ilike.${like},city.ilike.${like},email.ilike.${like},phone.ilike.${like},profile_summary.ilike.${like}`)
-      .limit(limit),
-    supabase
-      .from("interactions")
-      .select("id, meister_id, method, note, occurred_at, created_by_name, meisters!inner(name, deleted_at)")
-      .is("meisters.deleted_at", null)
-      .ilike("note", like)
-      .order("occurred_at", { ascending: false })
-      .limit(limit),
-  ]);
-  if (ms.error) throw ms.error;
-  if (ns.error) throw ns.error;
-  return { meisters: ms.data, notes: ns.data };
-}
-
 // Bulk create from the Import page. Inserts in batches; returns the created rows.
 export async function importMeisters(rows, authorName, authorId) {
   const created = [];

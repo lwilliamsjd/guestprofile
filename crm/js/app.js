@@ -10,7 +10,6 @@ import {
   listTrashedMeisters,
   listDealerships,
   findDuplicateMeisters,
-  searchEverything,
   importMeisters,
   listStatusHistory,
   listMeisterRollups,
@@ -58,10 +57,12 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612041931";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612041931";
-import { exportToExcel } from "./export.js?v=202612041931";
-import { wireImport } from "./import-export.js?v=202612041931";
+} from "./api.js?v=202612081842";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612081842";
+import { exportToExcel } from "./export.js?v=202612081842";
+import { wireImport } from "./import-export.js?v=202612081842";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612081842";
+import { supabase } from "./supabase-client.js?v=202612081842";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -184,7 +185,6 @@ anaState.drill = null;
 const catMgrState = { editingId: null };
 const dealerState = { q: "", sort: "meisters" };
 const importState = { rows: [], headers: [], map: {}, fileName: "", done: null };
-const searchState = { open: false, q: "", results: null, active: 0 };
 const trashState = { open: false };
 
 function loadState(key, defaults) {
@@ -279,15 +279,8 @@ async function init() {
     if (document.visibilityState === "visible" && currentProfile) checkSession();
   });
 
-  // Global search: Ctrl+K / Cmd+K anywhere, Esc closes.
-  document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      if (currentProfile) openSearch();
-    } else if (e.key === "Escape" && searchState.open) {
-      closeSearch();
-    }
-  });
+  // Sitewide search (all tools): Ctrl+K / Cmd+K anywhere, Esc closes.
+  initSiteSearch({ supabase, getProfile: () => currentProfile, tool: "crm" });
 }
 
 // If the session silently expired (laptop asleep for a long time), say so and
@@ -437,7 +430,7 @@ function renderShell(route, contentFn) {
           <a href="#/analytics" class="${route.name === "analytics" ? "active" : ""}">Analytics</a>
         </nav>
         <div class="user-area">
-          <button id="search-btn" class="search-trigger" title="Search everything (Ctrl+K)">${I.search}<span class="search-kbd">Ctrl K</span></button>
+          ${siteSearchButton()}
           <a href="#/notifications" class="bell ${route.name === "notifications" ? "active" : ""}" title="Notifications">${I.bell}${myUnread.length ? `<span class="bell-count">${myUnread.length > 99 ? "99+" : myUnread.length}</span>` : ""}</a>
           <a href="#/account" class="user-chip ${route.name === "account" ? "active" : ""}" title="Account settings">
             <span class="user-avatar">${initials(currentProfile?.full_name)}</span>
@@ -452,7 +445,6 @@ function renderShell(route, contentFn) {
   `;
   document.getElementById("logout-btn").addEventListener("click", () => signOut());
   wireToolSwitch();
-  document.getElementById("search-btn").addEventListener("click", openSearch);
   contentFn(document.getElementById("main-content"));
 }
 
@@ -1644,7 +1636,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612041931");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612081842");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1665,7 +1657,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612041931");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612081842");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -2702,99 +2694,6 @@ function wireImportPreview(container) {
       btn.disabled = false; btn.innerHTML = `${I.plus} Import`;
     }
   });
-}
-
-// ============================================================
-// GLOBAL SEARCH  (Ctrl+K)
-// ============================================================
-let searchTimer = null;
-function openSearch() {
-  searchState.open = true;
-  searchState.active = 0;
-  drawSearch();
-  const input = document.getElementById("gs-input");
-  if (input) { input.focus(); input.select(); }
-}
-function closeSearch() {
-  searchState.open = false;
-  const root = document.getElementById("search-root");
-  if (root) root.innerHTML = "";
-}
-function drawSearch() {
-  let root = document.getElementById("search-root");
-  if (!root) { root = document.createElement("div"); root.id = "search-root"; document.body.appendChild(root); }
-  if (!searchState.open) { root.innerHTML = ""; return; }
-  const r = searchState.results;
-  const items = r ? [...r.meisters.map((m) => ({ kind: "meister", m })), ...r.notes.map((n) => ({ kind: "note", n }))] : [];
-  root.innerHTML = `
-    <div class="gs-backdrop"></div>
-    <div class="gs-box" role="dialog" aria-label="Search">
-      <div class="gs-input-wrap">${I.search}<input id="gs-input" type="text" placeholder="Search Meisters, dealerships, and everything ever logged…" value="${escapeAttr(searchState.q)}" autocomplete="off" /><span class="search-kbd">Esc</span></div>
-      <div class="gs-results">
-        ${!searchState.q.trim() ? `<div class="gs-hint muted">Type a name, dealership, phone, city, or any word from a logged conversation.</div>` :
-          !r ? `<div class="gs-hint muted">Searching…</div>` :
-          !items.length ? `<div class="gs-hint muted">Nothing found for "${escapeHtml(searchState.q)}".</div>` : `
-          ${r.meisters.length ? `<div class="gs-group">Meisters</div>` : ""}
-          ${r.meisters.map((m, i) => `<a href="#/meister/${m.id}" class="gs-row ${i === searchState.active ? "active" : ""}" data-i="${i}">
-              <span class="user-avatar">${initials(m.name)}</span>
-              <span class="gs-body"><span class="gs-title">${escapeHtml(m.name)}</span><span class="muted">${escapeHtml([m.job_title, m.dealership, [m.city, m.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</span></span>
-              <span class="status-pill status-${slug(m.status)}">${escapeHtml(m.status)}</span>
-            </a>`).join("")}
-          ${r.notes.length ? `<div class="gs-group">Logged conversations</div>` : ""}
-          ${r.notes.map((n, j) => { const i = r.meisters.length + j; return `<a href="#/meister/${n.meister_id}" class="gs-row ${i === searchState.active ? "active" : ""}" data-i="${i}">
-              <span class="method-badge method-${slug(n.method)}">${METHOD_ICON[n.method] || ""}</span>
-              <span class="gs-body"><span class="gs-title">${escapeHtml(n.meisters?.name || "")} <span class="muted">· ${escapeHtml(n.created_by_name || "")} · ${fmtDate(n.occurred_at)}</span></span><span class="gs-snippet">${highlightTerm(n.note, searchState.q)}</span></span>
-            </a>`; }).join("")}`}
-      </div>
-    </div>`;
-  root.querySelector(".gs-backdrop").addEventListener("click", closeSearch);
-  root.querySelectorAll(".gs-row").forEach((a) => a.addEventListener("click", closeSearch));
-  const input = root.querySelector("#gs-input");
-  input.addEventListener("input", () => {
-    searchState.q = input.value;
-    searchState.results = null;
-    searchState.active = 0;
-    clearTimeout(searchTimer);
-    if (!searchState.q.trim()) return drawSearchResults();
-    searchTimer = setTimeout(async () => {
-      const q = searchState.q;
-      try {
-        const res = await searchEverything(q);
-        if (searchState.q === q) { searchState.results = res; drawSearchResults(); }
-      } catch (err) {
-        toast("Search failed: " + err.message, "error");
-      }
-    }, 220);
-    drawSearchResults();
-  });
-  input.addEventListener("keydown", (e) => {
-    const rows = root.querySelectorAll(".gs-row");
-    if (e.key === "ArrowDown") { e.preventDefault(); searchState.active = Math.min(rows.length - 1, searchState.active + 1); drawSearchResults(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); searchState.active = Math.max(0, searchState.active - 1); drawSearchResults(); }
-    else if (e.key === "Enter") { const row = root.querySelectorAll(".gs-row")[searchState.active]; if (row) { closeSearch(); navigate(row.getAttribute("href")); } }
-  });
-}
-// Re-render only the results list so the input keeps focus and caret.
-function drawSearchResults() {
-  const root = document.getElementById("search-root");
-  if (!root || !searchState.open) return;
-  const input = root.querySelector("#gs-input");
-  const pos = input ? input.selectionStart : 0;
-  const q = searchState.q;
-  drawSearch();
-  const ni = document.getElementById("gs-input");
-  if (ni) { ni.value = q; ni.focus(); ni.setSelectionRange(pos, pos); }
-  root.querySelector(".gs-row.active")?.scrollIntoView({ block: "nearest" });
-}
-function highlightTerm(text, term) {
-  const t = String(text || "");
-  const idx = t.toLowerCase().indexOf(term.toLowerCase().trim());
-  const start = Math.max(0, idx - 60);
-  const snippet = (start > 0 ? "…" : "") + t.slice(start, start + 160) + (start + 160 < t.length ? "…" : "");
-  const safe = escapeHtml(snippet);
-  if (idx < 0 || !term.trim()) return safe;
-  const esc = escapeHtml(term.trim()).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return safe.replace(new RegExp(esc, "ig"), (m) => `<mark>${m}</mark>`);
 }
 
 // ============================================================

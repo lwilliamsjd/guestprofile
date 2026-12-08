@@ -7,6 +7,18 @@ function db() { const d = load(); d.profiles ||= Object.values(USERS).map((u) =>
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
 const get = (r, path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), r);
 function parseJoins(sel) { const out = []; const re = /(\w+)(!inner)?\(([^)]*)\)/g; let m; while ((m = re.exec(sel || ""))) out.push(m[1]); return out; }
+const jget = (r, k) => { const m = k.match(/^(\w+)->>(\w+)$/); return m ? (r[m[1]] || {})[m[2]] : get(r, k); };
+function splitTop(x) { const out = []; let d = 0, cur = ""; for (const c of x) { if (c === "(") d++; if (c === ")") d--; if (c === "," && !d) { out.push(cur); cur = ""; } else cur += c; } if (cur) out.push(cur); return out; }
+function orTest(expr, all = false) {
+  const parts = splitTop(expr).map((p) => {
+    const g = p.match(/^(and|or)\((.*)\)$/);
+    if (g) return orTest(g[2], g[1] === "and");
+    const f = p.match(/^(.+?)\.ilike\.(.*)$/);
+    if (f) { const re = new RegExp("^" + f[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*") + "$", "i"); return (r) => re.test(String(jget(r, f[1]) ?? "")); }
+    return () => true;
+  });
+  return all ? (r) => parts.every((t) => t(r)) : (r) => parts.some((t) => t(r));
+}
 class Q {
   constructor(t) { this.t = t; this.f = []; this.op = "select"; this.ord = []; }
   select(sel, opts) { if (this.op === "select") { this.sel = sel; this.opts = opts || {}; } else this.ret = true; return this; }
@@ -26,7 +38,9 @@ class Q {
   ilike(k, v) { const re = new RegExp("^" + v.replace(/%/g, ".*") + "$", "i"); this.f.push((r) => re.test(get(r, k) || "")); return this; }
   or(expr) {
     const m = expr.match(/^assigned_to\.eq\.(\w+),and\(assigned_to\.is\.null,user_id\.eq\.([^)]+)\)$/);
-    if (m) this.f.push((r) => r.assigned_to === m[1] || (!r.assigned_to && r.user_id === m[2]));
+    if (m) { this.f.push((r) => r.assigned_to === m[1] || (!r.assigned_to && r.user_id === m[2])); return this; }
+    // general form used by the sitewide search: a.ilike.%x%,b.ilike.%x%  or  and(or(...),or(...))
+    this.f.push(orTest(expr));
     return this;
   }
   order(k, o = {}) { this.ord.push([k, o.ascending !== false]); return this; }
@@ -60,6 +74,7 @@ class Q {
       hit.forEach((r) => Object.assign(r, this.v, { updated_at: new Date().toISOString() })); save(d); return { data: this.one ? hit[0] || null : hit, error: null }; }
     if (this.op === "delete") { d[this.t] = rows.filter((r) => !hit.includes(r)); save(d); return { data: null, error: null }; }
     let out = hit.map(withJoin);
+    if (/->>/.test(this.sel || "")) out = out.map((r) => Object.fromEntries(this.sel.split(",").map((c) => c.trim()).map((c) => [c.split("->>").pop(), jget(r, c)])));
     for (const [k, asc] of this.ord.slice().reverse()) out.sort((a, b) => { const x = get(a, k) ?? "", y = get(b, k) ?? ""; return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1); });
     if (this.opts?.head) return { data: null, count: out.length, error: null };
     if (this.one) { if (!out.length && !this.maybe) return { data: null, error: { message: "not found", code: "PGRST116" } }; return { data: out[0] || null, error: null }; }
