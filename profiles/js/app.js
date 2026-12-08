@@ -485,6 +485,7 @@ function recDot(r) {
 }
 
 async function renderList(seq) {
+  if (listState.sort === "timing") { listState.sort = "updated_at"; listState.dir = "desc"; }
   const main = shell("list", `<div class="loading">Loading applicants…</div>`);
   let rows;
   try { rows = await listApplicants(); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
@@ -569,14 +570,13 @@ async function renderList(seq) {
       </div>
       <div class="table-wrap">
         ${list.length ? `<table class="crm-table">
-          <thead><tr>${th("ID", "profile_no")}${th("Applicant", "name")}${th("Preferred Dealer", "preferred_dealer")}${th("Garage", "garage")}${th("Timing", "timing")}<th>Flags</th><th class="col-asmt">Assessment</th>${th("Status", "status")}${th("Outcome", "allocation")}${th("Interviewed By", "interviewed_by")}${th("Updated", "updated_at")}</tr></thead>
+          <thead><tr>${th("ID", "profile_no")}${th("Applicant", "name")}${th("Preferred Dealer", "preferred_dealer")}${th("Garage", "garage")}<th>Flags</th><th class="col-asmt">Assessment</th>${th("Status", "status")}${th("Outcome", "allocation")}${th("Interviewed By", "interviewed_by")}${th("Updated", "updated_at")}</tr></thead>
           <tbody>${list.map((r) => `
             <tr class="clickable-row" data-id="${r.id}">
               <td><span class="muted" style="font-size:12px;white-space:nowrap">${escapeHtml(profileId(r))}</span></td>
               <td><div class="cell-name">${escapeHtml(r.name)}</div><div class="cell-sub muted">${escapeHtml([r.age_range, location(r)].filter(Boolean).join(" · "))}</div><div class="editing-note" data-ed="${r.id}">${escapeHtml(editingText(r.id))}</div></td>
               <td>${escapeHtml(r.preferred_dealer || "")}</td>
               <td>${garageOf(r).length}<div class="cell-sub muted">${totalMiles(r) ? totalMiles(r).toLocaleString() + " mi/yr" : ""}</div></td>
-              <td>${escapeHtml(r.target_quarter || r.timing || "")}</td>
               <td><div class="pill-row">${r.vip ? `<span class="pill pill-vip">${I.star}VIP</span>` : ""}${lfaStatusOf(r) === "Owned" ? `<span class="pill pill-lfa">LFA</span>` : ""}${r.me_list ? `<span class="pill pill-me" title="On the ME List (Lexus marketing)">ME List</span>` : ""}${r.needs_followup ? `<span class="pill pill-followup" title="${escapeHtml(r.followup_note || "Needs another call")}">${I.phone}Follow up</span>` : ""}</div></td>
               <td class="col-asmt">${recDot(r)}</td>
               <td><span class="pill pill-${r.status.toLowerCase()}">${r.status}</span></td>
