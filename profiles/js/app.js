@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612081654";
+} from "./api.js?v=202612082257";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612081654";
-import { SUPABASE_URL } from "./config.js?v=202612081654";
-import { supabase } from "./supabase-client.js?v=202612081654";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612081654";
+} from "./outputs.js?v=202612082257";
+import { SUPABASE_URL } from "./config.js?v=202612082257";
+import { supabase } from "./supabase-client.js?v=202612082257";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612082257";
 
 const app = document.getElementById("app");
 
@@ -471,7 +471,18 @@ function renderLogin() {
 // ============================================================
 // LIST
 // ============================================================
-const listState = Object.assign({ q: "", status: "", dealer: "", flag: "", alloc: "", sort: "updated_at", dir: "desc" }, store.get("gtap-list") || {});
+const listState = Object.assign({ q: "", status: "", dealer: "", flag: "", alloc: "", rec: "", sort: "updated_at", dir: "desc" }, store.get("gtap-list") || {});
+
+// Concierge Assessment (concierge_rec) as a colored dot on the Applicants list; same colors as the Pipeline
+const REC_DOTS = [
+  { key: "Approve", label: "Green (Approve)", color: "#1f9d55" },
+  { key: "Waitlist", label: "Yellow (Waitlist)", color: "#d4a20b" },
+  { key: "Decline", label: "Red (Decline)", color: "#d42a3f" },
+];
+function recDot(r) {
+  const d = REC_DOTS.find((x) => x.key === r.concierge_rec);
+  return d ? `<i class="rec-dot" style="background:${d.color}" title="Concierge Assessment: ${d.key}"></i>` : "";
+}
 
 async function renderList(seq) {
   const main = shell("list", `<div class="loading">Loading applicants…</div>`);
@@ -502,6 +513,7 @@ async function renderList(seq) {
       if (listState.status && r.status !== listState.status) return false;
       if (listState.dealer && (r.preferred_dealer || "").trim() !== listState.dealer) return false;
       if (listState.alloc && (r.allocation || "Pending") !== listState.alloc) return false;
+      if (listState.rec && (listState.rec === "none" ? DECISIONS.includes(r.concierge_rec) : r.concierge_rec !== listState.rec)) return false;
       if (listState.flag === "vip" && !r.vip) return false;
       if (listState.flag === "lfa" && lfaStatusOf(r) !== "Owned") return false;
       if (listState.flag === "me" && !r.me_list) return false;
@@ -552,6 +564,7 @@ async function renderList(seq) {
         <select id="f-status"><option value="">All statuses</option><option ${listState.status === "Draft" ? "selected" : ""}>Draft</option><option ${listState.status === "Complete" ? "selected" : ""}>Complete</option></select>
         <select id="f-dealer"><option value="">All dealers</option>${dealers.map((d) => `<option ${listState.dealer === d ? "selected" : ""}>${escapeHtml(d)}</option>`).join("")}</select>
         <select id="f-alloc"><option value="">Any outcome</option>${ALLOCATION_OPTIONS.map((o) => `<option ${listState.alloc === o ? "selected" : ""}>${o}</option>`).join("")}</select>
+        <select id="f-rec" title="Concierge Assessment"><option value="">Any assessment</option>${REC_DOTS.map((d) => `<option value="${d.key}" ${listState.rec === d.key ? "selected" : ""}>${d.label}</option>`).join("")}<option value="none" ${listState.rec === "none" ? "selected" : ""}>Not assessed</option></select>
         <select id="f-flag"><option value="">Any flags</option><option value="vip" ${listState.flag === "vip" ? "selected" : ""}>VIP only</option><option value="lfa" ${listState.flag === "lfa" ? "selected" : ""}>LFA owners only</option><option value="me" ${listState.flag === "me" ? "selected" : ""}>ME List only</option><option value="followup" ${listState.flag === "followup" ? "selected" : ""}>Needs follow up</option></select>
       </div>
       <div class="table-wrap">
@@ -560,7 +573,7 @@ async function renderList(seq) {
           <tbody>${list.map((r) => `
             <tr class="clickable-row" data-id="${r.id}">
               <td><span class="muted" style="font-size:12px;white-space:nowrap">${escapeHtml(profileId(r))}</span></td>
-              <td><div class="cell-name">${escapeHtml(r.name)}</div><div class="cell-sub muted">${escapeHtml([r.age_range, location(r)].filter(Boolean).join(" · "))}</div><div class="editing-note" data-ed="${r.id}">${escapeHtml(editingText(r.id))}</div></td>
+              <td><div class="cell-name">${recDot(r)}${escapeHtml(r.name)}</div><div class="cell-sub muted">${escapeHtml([r.age_range, location(r)].filter(Boolean).join(" · "))}</div><div class="editing-note" data-ed="${r.id}">${escapeHtml(editingText(r.id))}</div></td>
               <td>${escapeHtml(r.preferred_dealer || "")}</td>
               <td>${garageOf(r).length}<div class="cell-sub muted">${totalMiles(r) ? totalMiles(r).toLocaleString() + " mi/yr" : ""}</div></td>
               <td>${escapeHtml(r.target_quarter || r.timing || "")}</td>
@@ -579,6 +592,7 @@ async function renderList(seq) {
     main.querySelector("#f-dealer").addEventListener("change", (e) => { listState.dealer = e.target.value; draw(); });
     main.querySelector("#f-flag").addEventListener("change", (e) => { listState.flag = e.target.value; draw(); });
     main.querySelector("#f-alloc").addEventListener("change", (e) => { listState.alloc = e.target.value; draw(); });
+    main.querySelector("#f-rec").addEventListener("change", (e) => { listState.rec = e.target.value; draw(); });
     main.querySelectorAll(".kpi").forEach((b) => b.addEventListener("click", () => {
       const k = b.dataset.k, v = b.dataset.v;
       if (v === "") { listState.status = ""; listState.flag = ""; }
@@ -1730,7 +1744,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612081654"), import("./pipelinemap.js?v=202612081654")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612082257"), import("./pipelinemap.js?v=202612082257")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2825,7 +2839,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081654");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612082257");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3271,7 +3285,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081654");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612082257");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3374,7 +3388,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612081654"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612082257"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3446,7 +3460,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612081654");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612082257");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
