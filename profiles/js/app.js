@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612082118";
+} from "./api.js?v=202612081626";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612082118";
-import { SUPABASE_URL } from "./config.js?v=202612082118";
-import { supabase } from "./supabase-client.js?v=202612082118";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612082118";
+} from "./outputs.js?v=202612081626";
+import { SUPABASE_URL } from "./config.js?v=202612081626";
+import { supabase } from "./supabase-client.js?v=202612081626";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612081626";
 
 const app = document.getElementById("app");
 
@@ -137,7 +137,7 @@ function missingForComplete(a) {
 // labels used in change history
 const FIELD_LABELS = {
   name: "Name", age_range: "Age Range", city: "City", state: "State", preferred_dealer: "Preferred Dealer", social_media: "Social Media (older notes)", socials: "Social Media", tmna_relationship: "TMNA Relationships",
-  clubs: "Track and Driving Clubs", vip: "VIP", summary: "Bio", bio_short: "Short Bio",
+  clubs: "Track and Driving Clubs", vip: "VIP", me_list: "ME List", summary: "Bio", bio_short: "Short Bio",
   persona_left: "Banner Phrase (left)", persona_center: "Banner Phrase (center)", persona_right: "Banner Phrase (right)", code_phrase: "Banner Center Option", launch_edition: "Launch Edition",
   years_on_track: "Years on Track", track_days: "Track Days", race_series: "Racing Series", driver_style: "Raw Numbers vs Experience", driver_style_note: "Driver Style Note",
   lfa_status: "LFA Experience", lfa_note: "LFA Note", toyota_history: "Toyota / Lexus History", past_cars: "Significant Past Cars",
@@ -198,7 +198,7 @@ const TEXT_FIELDS = [
   "call_notes", "followup_note", "bio_short", "persona_left", "persona_center", "persona_right",
 ];
 const NUM_FIELDS = ["years_on_track", "track_days", "driver_style"];
-const BOOL_FIELDS = ["vip", "needs_followup", "code_phrase", "launch_edition"];
+const BOOL_FIELDS = ["vip", "me_list", "needs_followup", "code_phrase", "launch_edition"];
 
 const blankCar = () => ({ year: "", make: "", model: "", vehicle: "", usage: [], miles: "", acquired: "", use_note: "" });
 function blankApplicant() {
@@ -206,7 +206,7 @@ function blankApplicant() {
     status: "Draft",
     interview_date: todayISO(),
     interviewed_by: currentProfile?.full_name || "",
-    name: "", age_range: "", city: "", state: "", preferred_dealer: "", social_media: "", tmna_relationship: "", clubs: "", vip: false,
+    name: "", age_range: "", city: "", state: "", preferred_dealer: "", social_media: "", tmna_relationship: "", clubs: "", vip: false, me_list: false,
     summary: "", socials: [{ platform: "Instagram", handle: "", note: "", followers: "" }],
     hpde_experience: "", race_experience: "", key_events: "", what_drives_you: "",
     years_on_track: "", track_days: "", race_series: [], driver_style: null, driver_style_note: "",
@@ -504,6 +504,7 @@ async function renderList(seq) {
       if (listState.alloc && (r.allocation || "Pending") !== listState.alloc) return false;
       if (listState.flag === "vip" && !r.vip) return false;
       if (listState.flag === "lfa" && lfaStatusOf(r) !== "Owned") return false;
+      if (listState.flag === "me" && !r.me_list) return false;
       if (listState.flag === "followup" && !r.needs_followup) return false;
       if (q) {
         const hay = [profileId(r), r.name, r.city, r.state, r.preferred_dealer, r.summary, r.interviewed_by, r.social_media, r.tmna_relationship, ...garageOf(r).map((g) => g.vehicle)].join(" ").toLowerCase();
@@ -551,7 +552,7 @@ async function renderList(seq) {
         <select id="f-status"><option value="">All statuses</option><option ${listState.status === "Draft" ? "selected" : ""}>Draft</option><option ${listState.status === "Complete" ? "selected" : ""}>Complete</option></select>
         <select id="f-dealer"><option value="">All dealers</option>${dealers.map((d) => `<option ${listState.dealer === d ? "selected" : ""}>${escapeHtml(d)}</option>`).join("")}</select>
         <select id="f-alloc"><option value="">Any outcome</option>${ALLOCATION_OPTIONS.map((o) => `<option ${listState.alloc === o ? "selected" : ""}>${o}</option>`).join("")}</select>
-        <select id="f-flag"><option value="">Any flags</option><option value="vip" ${listState.flag === "vip" ? "selected" : ""}>VIP only</option><option value="lfa" ${listState.flag === "lfa" ? "selected" : ""}>LFA owners only</option><option value="followup" ${listState.flag === "followup" ? "selected" : ""}>Needs follow up</option></select>
+        <select id="f-flag"><option value="">Any flags</option><option value="vip" ${listState.flag === "vip" ? "selected" : ""}>VIP only</option><option value="lfa" ${listState.flag === "lfa" ? "selected" : ""}>LFA owners only</option><option value="me" ${listState.flag === "me" ? "selected" : ""}>ME List only</option><option value="followup" ${listState.flag === "followup" ? "selected" : ""}>Needs follow up</option></select>
       </div>
       <div class="table-wrap">
         ${list.length ? `<table class="crm-table">
@@ -563,7 +564,7 @@ async function renderList(seq) {
               <td>${escapeHtml(r.preferred_dealer || "")}</td>
               <td>${garageOf(r).length}<div class="cell-sub muted">${totalMiles(r) ? totalMiles(r).toLocaleString() + " mi/yr" : ""}</div></td>
               <td>${escapeHtml(r.target_quarter || r.timing || "")}</td>
-              <td><div class="pill-row">${r.vip ? `<span class="pill pill-vip">${I.star}VIP</span>` : ""}${lfaStatusOf(r) === "Owned" ? `<span class="pill pill-lfa">LFA</span>` : ""}${r.needs_followup ? `<span class="pill pill-followup" title="${escapeHtml(r.followup_note || "Needs another call")}">${I.phone}Follow up</span>` : ""}</div></td>
+              <td><div class="pill-row">${r.vip ? `<span class="pill pill-vip">${I.star}VIP</span>` : ""}${lfaStatusOf(r) === "Owned" ? `<span class="pill pill-lfa">LFA</span>` : ""}${r.me_list ? `<span class="pill pill-me" title="On the ME List (Lexus marketing)">ME List</span>` : ""}${r.needs_followup ? `<span class="pill pill-followup" title="${escapeHtml(r.followup_note || "Needs another call")}">${I.phone}Follow up</span>` : ""}</div></td>
               <td><span class="pill pill-${r.status.toLowerCase()}">${r.status}</span></td>
               <td><span class="pill pill-alloc-${(r.allocation || "Pending").toLowerCase()}">${escapeHtml(r.allocation || "Pending")}</span></td>
               <td>${escapeHtml(r.interviewed_by || "")}<div class="cell-sub muted">${r.interview_date ? fmtDate(r.interview_date) : ""}</div></td>
@@ -612,7 +613,7 @@ function appendApplicantSheets(wb, rows) {
     const u = usageSplitOf(r) || {};
     return {
     "Profile ID": profileId(r), Name: r.name, Status: r.status, "Age Range": r.age_range, City: r.city, State: r.state, "Preferred Dealer": r.preferred_dealer,
-    VIP: r.vip ? "Yes" : "No", "LFA Experience": lfaStatusOf(r), "LFA Note": r.lfa_note,
+    VIP: r.vip ? "Yes" : "No", "ME List": r.me_list ? "Yes" : "No", "LFA Experience": lfaStatusOf(r), "LFA Note": r.lfa_note,
     "Social Media": rowsOf(r.socials, "handle").map((x) => `${x.platform || ""} ${x.handle}${Number(x.followers) ? ` (${fmtK(x.followers)})` : ""}`.trim()).join("; ") || r.social_media,
     "TMNA Relationships": linesOf(r.tmna_relationship).join("; "), "Clubs": linesOf(r.clubs).join("; "), Bio: r.summary, "What Drives Them": r.what_drives_you,
     "HPDE Level": r.hpde_level, "HPDE Details": r.hpde_experience, "Race Level": r.race_level, "Racing Series": (r.race_series || []).join(", "), "Race Details": r.race_experience,
@@ -690,8 +691,8 @@ async function renderEditor(route, seq) {
     else input = `<input type="${opts.type || "text"}" data-f="${key}" value="${escapeHtml(v)}" placeholder="${opts.ph || ""}" ${opts.list ? `list="${opts.list}"` : ""} ${opts.min != null ? `min="${opts.min}"` : ""} ${opts.step ? `step="${opts.step}"` : ""} ${opts.max ? `maxlength="${opts.max}"` : ""} autocomplete="off">`;
     return `<div class="form-field ${opts.span ? "span-2" : ""}"><label>${label}${hint}</label>${input}${opts.after || ""}</div>`;
   };
-  const toggle = (key, label, sub) => `
-    <label class="toggle-card ${a[key] ? "on" : ""}" data-toggle="${key}">
+  const toggle = (key, label, sub, cls = "") => `
+    <label class="toggle-card ${cls} ${a[key] ? "on" : ""}" data-toggle="${key}">
       <input type="checkbox" data-f="${key}" ${a[key] ? "checked" : ""}>
       <span class="tc-box">${I.check}</span>
       <span><div class="tc-label">${label}</div><div class="tc-sub">${sub}</div></span>
@@ -863,7 +864,7 @@ async function renderEditor(route, seq) {
             ${field("city", "City", { ph: "City only, no street address" })}
             ${field("state", "State", { type: "select", options: US_STATES })}
             ${field("preferred_dealer", "Preferred Dealer", { ph: "Start typing to pick an existing dealer", list: "dealer-list" })}
-            <div class="form-field"><label>&nbsp;</label>${toggle("vip", "VIP", "Shows as a VIP badge on the PDF")}</div>
+            <div class="form-field"><label>&nbsp;</label><div class="toggle-pair">${toggle("vip", "VIP", "Shows as a VIP badge on the PDF")}${toggle("me_list", "ME List", "Lexus marketing list. Not on the PDF", "tc-me")}</div></div>
             ${field("summary", "Bio", { type: "textarea", rows: 9, span: true, ph: "Who they are, how they got into driving, their relationship with Toyota and Lexus. Leave a blank line between paragraphs.", after: `<div class="field-foot" id="bio-count">${bioCount()}</div>` })}
             ${field("what_drives_you", "What Drives You", { type: "textarea", rows: 2, span: true, hint: "(in their words; quoted at the top of the PDF)" })}
           </div>
@@ -1248,6 +1249,8 @@ async function renderEditor(route, seq) {
     TEXT_FIELDS.forEach((k) => (payload[k] = typeof a[k] === "string" ? a[k].trim() || null : a[k] ?? null));
     payload.status = a.status || "Draft";
     BOOL_FIELDS.forEach((k) => (payload[k] = !!a[k]));
+    // ME List needs the APPLICANT ME LIST SQL; until it has run, leave it out unless someone ticks it
+    if (!(record && "me_list" in record) && !a.me_list) delete payload.me_list;
     payload.gt_usage = Array.isArray(a.gt_usage) ? a.gt_usage : [];
     payload.has_flips = a.has_flips === true || a.has_flips === false ? a.has_flips : null;
     payload.allocation = a.allocation || "Pending";
@@ -1724,7 +1727,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612082118"), import("./pipelinemap.js?v=202612082118")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612081626"), import("./pipelinemap.js?v=202612081626")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2819,7 +2822,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612082118");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081626");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -2971,7 +2974,7 @@ async function renderInquiryForm(route, seq) {
       const log = (notes.length ? notes.slice().reverse() : rec.notes ? [{ body: rec.notes, author_name: rec.created_by_name, created_at: rec.created_at }] : [])
         .map((n) => `${fmtDate(n.created_at)} ${n.author_name || ""}: ${n.body}`);
       const applicant = await createApplicant({
-        status: "Draft", vip: f.vip,
+        status: "Draft", vip: f.vip, ...(f.me_list ? { me_list: true, _fromInquiry: true } : {}),
         name: f.name, city: f.city || "", state: f.state || "", preferred_dealer: f.closest_dealer || "",
         call_notes: [fromLine, ...log].filter(Boolean).join("\n\n"),
         interviewed_by: currentProfile.full_name, interview_date: todayISO(),
@@ -3265,7 +3268,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612082118");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081626");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3361,14 +3364,14 @@ function inquiryAnalyticsHtml(everyone) {
 }
 
 // ---------- Pipeline: everyone in Guest Tracker by stage (Applicants, Inquiries, Level 3), with a PDF ----------
-const pipelineState = Object.assign({ q: "", stage: "", vip: false }, store.get("gtap-pipeline") || {});
+const pipelineState = Object.assign({ q: "", stage: "", vip: false, me: false }, store.get("gtap-pipeline") || {});
 async function renderPipeline(seq) {
   const main = shell("pipeline", `<div class="loading">Building the pipeline…</div>`);
   const crm = currentProfile?.crm_access !== false;
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612082118"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612081626"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3380,7 +3383,7 @@ async function renderPipeline(seq) {
     store.set("gtap-pipeline", pipelineState);
     const S = mod.pipelineStats(PL);
     const q = pipelineState.q.trim().toLowerCase();
-    const match = (r) => (!pipelineState.vip || r.vip) && (!q || [r.name, r.loc, r.state, r.dealer.text, r.dealer.meister, r.handler, r.timing, r.rec].join(" ").toLowerCase().includes(q));
+    const match = (r) => (!pipelineState.vip || r.vip) && (!pipelineState.me || r.me) && (!q || [r.name, r.loc, r.state, r.dealer.text, r.dealer.meister, r.handler, r.timing, r.rec].join(" ").toLowerCase().includes(q));
     const kpi = (label, n, stage, cls = "") => `<button class="kpi ${cls} ${stage !== null && pipelineState.stage === stage ? "active" : ""}" ${stage !== null ? `data-stage="${stage}"` : "disabled"}><span class="kpi-num">${n}</span><span class="kpi-label">${label}</span></button>`;
     const section = (s) => {
       const rows = PL[s.key].filter(match);
@@ -3409,6 +3412,7 @@ async function renderPipeline(seq) {
       <div class="filters">
         <label class="search-box">${I.search}<input id="pl-q" placeholder="Search name, location, dealer, Toyota contact…" value="${escapeHtml(pipelineState.q)}"></label>
         <button class="chip ${pipelineState.vip ? "active" : ""}" id="pl-vip">${I.star}VIP only</button>
+        <button class="chip ${pipelineState.me ? "active" : ""}" id="pl-me" title="On the ME List (Lexus marketing)">ME List only <span class="muted">${S.me}</span></button>
       </div>
       ${!crm ? `<div class="banner" style="margin-bottom:10px">Dealer names show for Concierge CRM users only.</div>` : ""}
       ${gihMissing && currentProfile?.is_admin ? `<div class="banner" style="margin-bottom:10px">GIH Level 1 and 2 come from the Sales Dashboard buyer list. Run the PIPELINE GIH LEVELS SQL in Supabase to show them here.</div>` : ""}
@@ -3416,6 +3420,7 @@ async function renderPipeline(seq) {
       ${mod.STAGES.map(section).join("")}`;
     main.querySelectorAll("[data-stage]").forEach((b) => b.addEventListener("click", () => { pipelineState.stage = b.dataset.stage === pipelineState.stage ? "" : b.dataset.stage; draw(); }));
     main.querySelector("#pl-vip").addEventListener("click", () => { pipelineState.vip = !pipelineState.vip; draw(); });
+    main.querySelector("#pl-me").addEventListener("click", () => { pipelineState.me = !pipelineState.me; draw(); });
     const qi = main.querySelector("#pl-q");
     let t; qi.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { pipelineState.q = qi.value; const pos = qi.selectionStart; draw(); const n = main.querySelector("#pl-q"); n.focus(); n.setSelectionRange(pos, pos); }, 200); });
     main.querySelectorAll("tr[data-href]").forEach((tr) => tr.addEventListener("click", () => navigate(tr.dataset.href)));
@@ -3438,7 +3443,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612082118");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612081626");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

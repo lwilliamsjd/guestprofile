@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612082118";
+import { supabase } from "./supabase-client.js?v=202612081626";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -96,13 +96,18 @@ export async function getApplicant(id) {
   if (error) throw error;
   return data;
 }
+// ME List on applicants needs the APPLICANT ME LIST SQL
+const meErr = (error) => (/me_list/.test(error.message || "") ? new Error("Run the APPLICANT ME LIST SQL in Supabase first to save ME List.") : error);
 export async function createApplicant(fields, profile) {
-  const { data, error } = await supabase
-    .from("applicants")
-    .insert({ ...fields, created_by: profile.id, created_by_name: profile.full_name, updated_by: profile.id, updated_by_name: profile.full_name })
-    .select()
-    .single();
-  if (error) throw error;
+  fields = { ...fields }; const fromInq = fields._fromInquiry; delete fields._fromInquiry;
+  const row = (f) => ({ ...f, created_by: profile.id, created_by_name: profile.full_name, updated_by: profile.id, updated_by_name: profile.full_name });
+  let { data, error } = await supabase.from("applicants").insert(row(fields)).select().single();
+  if (error && /me_list/.test(error.message || "") && fields.me_list && fromInq) {
+    // started from an ME List inquiry before the SQL ran: save the profile without the tag rather than failing
+    const { me_list, ...rest } = fields;
+    ({ data, error } = await supabase.from("applicants").insert(row(rest)).select().single());
+  }
+  if (error) throw meErr(error);
   return data;
 }
 export async function updateApplicant(id, fields, profile, expectedUpdatedAt) {
@@ -121,7 +126,7 @@ export async function updateApplicant(id, fields, profile, expectedUpdatedAt) {
     .eq("id", id)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw meErr(error);
   return data;
 }
 export async function trashApplicant(id) {

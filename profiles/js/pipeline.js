@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612082118";
+import { GRGT_LOGO } from "./logo.js?v=202612081626";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -79,7 +79,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer) || tlHistory(a), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: false,
+      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer) || tlHistory(a), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: !!a.me_list || qs.some((q) => q.me_list),
       gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
@@ -94,7 +94,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),
     vip: !!q.vip, ag: !!(q.vip && q.ag_approved), handler: String(q.handler || "").trim(), dnc: !!(q.vip && q.do_not_contact),
-    lfa: !!q.lfa_owner, me: stage === "inq" && !!q.me_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
+    lfa: !!q.lfa_owner, me: !!q.me_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
     dealer: dealerFrom(linksByInq.get(q.id) || [], q.closest_dealer, "nearest"),
     method: q.method || "", referred: String(q.referred_by || "").trim(), response: q.customer_response || "",
     timing: has(q.purchase_timeframe) ? String(q.purchase_timeframe).trim() : "",
@@ -128,6 +128,7 @@ export function pipelineStats(P) {
     nominated: all.filter((r) => r.dealer.kind === "nominated" || r.dealer.kind === "hidden").length,
     gih3: all.filter((r) => r.gih.includes(3)).length,
     lfa: all.filter((r) => r.lfa).length,
+    me: all.filter((r) => r.me).length,
     gihLv: [1, 2, 3].map((n) => ({ n, c: all.filter((r) => r.gih.includes(n)).length })).concat([{ n: 0, c: all.filter((r) => !r.gih.length).length }]),
     rec: RECS.map((x) => ({ ...x, n: P.app.filter((r) => r.rec === x.key).length })),
     l3Week: P.l3.filter((r) => (r.date || "") >= days(7)).length,
@@ -145,7 +146,7 @@ const pctS = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 const recOf = (k) => RECS.find((r) => r.key === k) || RECS[3];
 
 // Tags in order of importance, so a narrow cell trims the least important. LFA Owner shows on every
-// stage; ME List only on Inquiries (r.me is only set there).
+// stage; ME List shows on every stage on screen, but the PDF keeps it to Inquiries (buildPipelineReport clears it elsewhere).
 // When the full labels won't fit the cell (about 160px), they shorten (AG, ME, LFA, DNC) instead of being cut off.
 function tags(r) {
   const t = [];
@@ -194,7 +195,7 @@ const COLS = {
     { h: "Received", w: 54, c: (r) => esc(fmtD(r.date)) },
   ],
   l3: [
-    { h: "Name", w: 124, c: (r) => `${r.vip ? `<span class="tg vip">VIP</span>` : ""}${r.lfa ? `<span class="tg lfa" title="LFA Owner">LFA</span>` : ""}<b>${esc(r.name)}</b>` },
+    { h: "Name", w: 124, c: (r) => `${r.vip ? `<span class="tg vip">VIP</span>` : ""}${r.me ? `<span class="tg me" title="ME List">ME</span>` : ""}${r.lfa ? `<span class="tg lfa" title="LFA Owner">LFA</span>` : ""}<b>${esc(r.name)}</b>` },
     { h: "Location", w: 88, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
     { h: "Dealer", w: 116, c: (r) => dealerCell(r.dealer) },
     { h: "GIH", w: 56, c: gihCell },
@@ -207,6 +208,10 @@ export const PIPELINE_COLS = COLS;
 const ROWS = { app: 23, inq: 23, l3: 23 };
 
 export function buildPipelineReport(P, opts = {}) {
+  // ME List stays off the PDF for Applicants and Level 3 (Rob: kept in the records for reporting, not printed there)
+  const noMe = (r) => (r.me ? { ...r, me: false } : r);
+  P = { ...P, app: P.app.map(noMe), l3: P.l3.map(noMe) };
+  P.all = [...P.app, ...P.inq, ...P.l3];
   const S = pipelineStats(P);
   const generated = new Date().toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   const title = opts.title || "GR GT Guest Pipeline";

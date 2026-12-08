@@ -2093,3 +2093,12 @@ create policy dash_dealers_read on dashboard_dealers for select to authenticated
 create policy dash_dealers_write on dashboard_dealers for all to authenticated using (public.is_admin()) with check (public.is_admin());
 revoke all on dashboard_dealers from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- APPLICANT ME LIST (Dec 2026, Rob)
+-- The ME List tag (a list from Lexus marketing) on applicant profiles too, beside VIP, so it can be
+-- reported across the whole pipeline. Stored only: the Buyer Profile PDF does not show it.
+-- Safe to run more than once.
+-- ============================================================
+alter table applicants add column if not exists me_list boolean not null default false;
+notify pgrst, 'reload schema';
