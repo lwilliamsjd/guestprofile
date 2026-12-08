@@ -1,7 +1,7 @@
 // Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
 // Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612082247";
+import { supabase } from "./supabase-client.js?v=202612081654";
 export { supabase };
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
@@ -102,9 +102,23 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
     await supabase.from("dashboard_imports").delete().eq("id", imp.id); // its rows go with it
     throw new Error("The import didn't finish, so nothing changed: " + (e.message || e));
   }
-  await supabase.from("dashboard_records").delete().neq("import_id", imp.id);
+  await pruneOldRecords(imp.id);
   await cachePut(String(imp.id), rows);
   return imp;
+}
+
+// Removes the older lists' rows. One big delete ran past the 8 second limit and failed silently,
+// so this goes in batches through the SALES DASHBOARD: REMOVE OLDER LISTS IN BATCHES SQL; until
+// that has run it falls back to one delete per older import.
+async function pruneOldRecords(keepId) {
+  for (let i = 0; i < 100; i++) {
+    const { data: left, error } = await supabase.rpc("dashboard_prune_old_records");
+    if (!error) { if (!left) return; continue; }
+    if (!/dashboard_prune_old_records|function|schema cache/i.test(error.message || "")) return;
+    const { data: old } = await supabase.from("dashboard_imports").select("id").neq("id", keepId);
+    for (const o of old || []) await supabase.from("dashboard_records").delete().eq("import_id", o.id);
+    return;
+  }
 }
 
 // Saves this import's Level 3 list (the hand off to Guest Tracker) so the Level 3 review can be

@@ -2102,3 +2102,78 @@ notify pgrst, 'reload schema';
 -- ============================================================
 alter table applicants add column if not exists me_list boolean not null default false;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- PIPELINE GIH LEVELS: CURRENT IMPORT ONLY (Dec 2026, Rob)
+-- The Pipeline's GIH Level 1 / 2 lookup sometimes hit the 8 second limit. It read every Sales
+-- Dashboard import still stored, not just the current list. Now it reads only the current
+-- import (the same one the Sales Dashboard shows), through an index on import + email.
+-- Safe to run more than once.
+-- ============================================================
+create index if not exists dashboard_records_import_email_idx on dashboard_records (import_id, (lower(trim(rec->>'em'))));
+drop function if exists public.pipeline_gih_levels();
+create function public.pipeline_gih_levels()
+returns table (email text, levels smallint[])
+language plpgsql security definer stable set search_path = public as $$
+declare cur uuid;
+begin
+  if auth.uid() is null then return; end if;
+  select i.id into cur from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  if cur is null then return; end if;
+  return query
+  with wanted as (
+    select lower(trim(q.email)) as em from inquiries q where coalesce(trim(q.email), '') <> ''
+    union select lower(trim(g.email)) from guests g where coalesce(trim(g.email), '') <> ''
+  ), recs as materialized (
+    select w.em, coalesce(x.camp, '') || ' ' || coalesce(x.cc, '') as t
+      from wanted w
+      join dashboard_records r on r.import_id = cur and lower(trim(r.rec->>'em')) = w.em
+      cross join lateral jsonb_to_record(r.rec) as x(camp text, cc text)
+  ), lv as (
+    select recs.em,
+           case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+                when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+                when t ~* '(handraiser|LWLX60001680)' then 1 end::smallint as l
+      from recs
+  )
+  select lv.em, array_remove(array[
+           case when bool_or(lv.l = 1) then 1 end,
+           case when bool_or(lv.l = 2) then 2 end,
+           case when bool_or(lv.l = 3) then 3 end]::smallint[], null)
+    from lv group by lv.em;
+end $$;
+revoke execute on function public.pipeline_gih_levels() from anon;
+notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: REMOVE OLDER LISTS IN BATCHES (Dec 2026, Rob)
+-- Each import is meant to replace the whole list, but removing the old rows in one go ran past
+-- the 8 second limit and failed silently, so every past import stayed stored. This removes the
+-- rows of every finished import except the current one (and of unfinished imports over an hour
+-- old), 5000 rows per call, and returns how many are
+-- left; the import calls it until 0. Admins only. The import rows themselves (file name, date,
+-- who) are kept as history. Safe to run more than once.
+-- ============================================================
+create or replace function public.dashboard_prune_old_records()
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare cur uuid; n integer;
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  select i.id into cur from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  if cur is null then return 0; end if;
+  -- older imports, plus abandoned unfinished ones (an import still running is left alone)
+  delete from dashboard_records where id in (
+    select r.id from dashboard_records r join dashboard_imports i on i.id = r.import_id
+     where i.id <> cur and (i.completed_at is not null or i.created_at < now() - interval '1 hour')
+     limit 5000);
+  select count(*) into n from dashboard_records r join dashboard_imports i on i.id = r.import_id
+   where i.id <> cur and (i.completed_at is not null or i.created_at < now() - interval '1 hour');
+  return n;
+end $$;
+revoke execute on function public.dashboard_prune_old_records() from anon;
+notify pgrst, 'reload schema';
