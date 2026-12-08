@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612081629";
+} from "./api.js?v=202612082247";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612081629";
-import { SUPABASE_URL } from "./config.js?v=202612081629";
-import { supabase } from "./supabase-client.js?v=202612081629";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612081629";
+} from "./outputs.js?v=202612082247";
+import { SUPABASE_URL } from "./config.js?v=202612082247";
+import { supabase } from "./supabase-client.js?v=202612082247";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612082247";
 
 const app = document.getElementById("app");
 
@@ -821,6 +821,8 @@ async function renderEditor(route, seq) {
   const msCount = () => `HPDE + Race details: ${((a.hpde_experience || "").length + (a.race_experience || "").length).toLocaleString()} / ~${MS_FITS} characters fit on the PDF`;
   const WHY_FITS = 300; // characters of Why the GR GT that fit its box on page 2 of the PDF (about 6 lines)
   const whyCount = () => `${(a.intended_use || "").length.toLocaleString()} / ~${WHY_FITS} characters fit on the PDF`;
+  const ASMT_FITS = 450; // Assessment characters that fit the Concierge Assessment box with a few Strengths / Flags lines
+  const asmtCount = () => `${(a.assessment || "").length.toLocaleString()} / ~${ASMT_FITS} characters fit on the PDF`;
   const bioCount = () => { const n = (a.summary || "").length; return `${n.toLocaleString()} / ~${BIO_FITS.toLocaleString()} characters fit on the PDF`; };
 
   main.innerHTML = `
@@ -940,7 +942,7 @@ async function renderEditor(route, seq) {
           <div class="form-grid">
             ${field("concierge_rec", "Concierge Recommendation", { type: "select", options: DECISIONS })}
             <div></div>
-            ${field("assessment", "Assessment", { type: "textarea", rows: 3, span: true, ph: "Two or three sentences for leadership on why they're a fit (or not)." })}
+            ${field("assessment", "Assessment", { type: "textarea", rows: 3, span: true, ph: "Two or three sentences for leadership on why they're a fit (or not).", after: `<div class="field-foot${(a.assessment || "").length > ASMT_FITS ? " over" : ""}" id="asmt-count">${asmtCount()}</div>` })}
             ${field("strengths", "Strengths", { type: "textarea", rows: 3, hint: "(one per line, shown with +)", ph: "Average hold of 4.9 yrs; no sale inside 3 yrs" })}
             ${field("concerns", "Flags", { type: "textarea", rows: 3, hint: "(one per line, shown with !)", ph: "Confirm preferred dealer is GR GT certified" })}
             <div class="span-2 banner-ed">
@@ -1153,6 +1155,7 @@ async function renderEditor(route, seq) {
       paintInquiryMatch();
     }
     if (k === "summary") main.querySelector("#bio-count").textContent = bioCount();
+    if (k === "assessment") { const c = main.querySelector("#asmt-count"); c.textContent = asmtCount(); c.classList.toggle("over", (a.assessment || "").length > ASMT_FITS); }
     if (k === "intended_use") { const c = main.querySelector("#why-count"); c.textContent = whyCount(); c.classList.toggle("over", (a.intended_use || "").length > WHY_FITS); }
     if (k === "hpde_experience" || k === "race_experience") { const c = main.querySelector("#ms-count"); c.textContent = msCount(); c.classList.toggle("over", (a.hpde_experience || "").length + (a.race_experience || "").length > MS_FITS); }
     if (k.startsWith("persona_")) paintPersona();
@@ -1727,7 +1730,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612081629"), import("./pipelinemap.js?v=202612081629")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612082247"), import("./pipelinemap.js?v=202612082247")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2822,7 +2825,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081629");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612082247");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3268,7 +3271,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081629");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612082247");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3371,7 +3374,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612081629"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612082247"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3443,7 +3446,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612081629");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612082247");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
