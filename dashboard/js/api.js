@@ -1,7 +1,7 @@
 // Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
 // Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612081712";
+import { supabase } from "./supabase-client.js?v=202612081719";
 export { supabase };
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
@@ -125,8 +125,16 @@ async function pruneOldRecords(keepId) {
 
 // People on the previous list who are missing from the new one go to dashboard_dropped for an
 // admin to review. Returns how many newly dropped off (0 until the KEEP THE LAST 3 LISTS SQL has run).
+// Tries twice (the second run is quicker once the lists are in memory); null = it could not run.
 async function checkDropoffs() {
-  try { const { data, error } = await supabase.rpc("dashboard_check_dropoffs"); return error ? 0 : data || 0; } catch { return 0; }
+  for (let i = 0; i < 2; i++) {
+    try {
+      const { data, error } = await supabase.rpc("dashboard_check_dropoffs");
+      if (!error) return data || 0;
+      if (/dashboard_check_dropoffs|schema cache/i.test(error.message || "")) return 0; // SQL not run yet
+    } catch { /* try again */ }
+  }
+  return null;
 }
 const noDropped = (e) => /dashboard_dropped|schema cache|does not exist/i.test(e?.message || "");
 // [] with .missing = true until the KEEP THE LAST 3 LISTS SQL has been run.

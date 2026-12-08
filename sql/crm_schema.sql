@@ -2284,3 +2284,155 @@ begin
 end $$;
 revoke execute on function public.dashboard_check_dropoffs() from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: DROP-OFF CHECK, FASTER (Dec 2026, Rob)
+-- Same check; the two email lists are read from the import + email index instead of whole rows,
+-- so it stays well under the 8 second limit even when the older list isn't in memory.
+-- Safe to run more than once.
+-- ============================================================
+create or replace function public.dashboard_check_dropoffs()
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare cur uuid; prev uuid; prev_at timestamptz; n integer;
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  select i.id into cur from dashboard_imports i where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  select i.id, coalesce(i.data_through, i.completed_at) into prev, prev_at from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null order by i.completed_at desc offset 1 limit 1;
+  if cur is null or prev is null then return 0; end if;
+  -- back on the new list
+  update dashboard_dropped d set status = 'returned', returned_at = now()
+   where d.status <> 'returned'
+     and exists (select 1 from dashboard_records r where r.import_id = cur and lower(trim(r.rec->>'em')) = d.email);
+  -- on the previous list, missing from the new one
+  -- written on the indexed expression so both lists come straight from dashboard_records_import_email_idx
+  with p as (select distinct lower(trim(r.rec->>'em')) em from dashboard_records r where r.import_id = prev and lower(trim(r.rec->>'em')) <> ''),
+  c as (select distinct lower(trim(r.rec->>'em')) em from dashboard_records r where r.import_id = cur and lower(trim(r.rec->>'em')) <> ''),
+  gone as (select em from p except select em from c),
+  info as (
+    select g.em,
+      (array_agg(nullif(trim(r.rec->>'fn'), '') order by (nullif(trim(r.rec->>'fn'), '') is null), r.rec->>'ts' desc))[1] fn,
+      (array_agg(nullif(trim(r.rec->>'ln'), '') order by (nullif(trim(r.rec->>'ln'), '') is null), r.rec->>'ts' desc))[1] ln,
+      (array_agg(nullif(trim(r.rec->>'city'), '') order by (nullif(trim(r.rec->>'city'), '') is null), r.rec->>'ts' desc))[1] city,
+      (array_agg(nullif(trim(r.rec->>'st'), '') order by (nullif(trim(r.rec->>'st'), '') is null), r.rec->>'ts' desc))[1] st,
+      (array_agg(nullif(trim(r.rec->>'zip'), '') order by (nullif(trim(r.rec->>'zip'), '') is null), r.rec->>'ts' desc))[1] zip,
+      max(case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+               when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+               when t ~* '(handraiser|LWLX60001680)' then 1 end) lv
+    from gone g
+    join dashboard_records r on r.import_id = prev and lower(trim(r.rec->>'em')) = g.em
+    cross join lateral (select coalesce(r.rec->>'camp', '') || ' ' || coalesce(r.rec->>'cc', '') t) x
+    group by g.em
+  )
+  insert into dashboard_dropped (email, first_name, last_name, city, state, zip, highest_level, last_seen_import_id, last_seen_at, dropped_import_id)
+  select em, fn, ln, city, st, zip, case when lv is null then null else 'L' || lv end, prev, prev_at, cur from info
+  on conflict (email) do update set
+    first_name = excluded.first_name, last_name = excluded.last_name, city = excluded.city, state = excluded.state, zip = excluded.zip,
+    highest_level = excluded.highest_level, last_seen_import_id = excluded.last_seen_import_id, last_seen_at = excluded.last_seen_at,
+    dropped_import_id = excluded.dropped_import_id, detected_at = now(), status = 'open', returned_at = null,
+    reviewed_by_name = null, reviewed_at = null
+  -- already recorded for this same import: leave it (and any review) alone
+  where dashboard_dropped.dropped_import_id is distinct from excluded.dropped_import_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.dashboard_check_dropoffs() from anon;
+notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: EMAIL COLUMN FOR QUICK LOOKUPS (Dec 2026, Rob)
+-- Each buyer list row's email is kept in its own column (em, filled in by the database from
+-- rec->>'em', lower case, trimmed) with an index on import + email, so the Pipeline GIH lookup
+-- and the drop-off check can list a whole import's emails from the index alone, even when the
+-- rows aren't in memory. The older expression indexes are replaced. Adding the column rewrites
+-- the table once (a few seconds). Safe to run more than once.
+-- ============================================================
+alter table dashboard_records add column if not exists em text generated always as (lower(trim(rec->>'em'))) stored;
+create index if not exists dashboard_records_import_em_idx on dashboard_records (import_id, em);
+drop index if exists dashboard_records_import_email_idx;
+drop index if exists dashboard_records_email_idx;
+create or replace function public.pipeline_gih_levels()
+returns table (email text, levels smallint[])
+language plpgsql security definer stable set search_path = public as $$
+declare cur uuid;
+begin
+  if auth.uid() is null then return; end if;
+  select i.id into cur from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  if cur is null then return; end if;
+  return query
+  with wanted as (
+    select lower(trim(q.email)) as em from inquiries q where coalesce(trim(q.email), '') <> ''
+    union select lower(trim(g.email)) from guests g where coalesce(trim(g.email), '') <> ''
+  ), recs as materialized (
+    select w.em, coalesce(x.camp, '') || ' ' || coalesce(x.cc, '') as t
+      from wanted w
+      join dashboard_records r on r.import_id = cur and r.em = w.em
+      cross join lateral jsonb_to_record(r.rec) as x(camp text, cc text)
+  ), lv as (
+    select recs.em,
+           case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+                when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+                when t ~* '(handraiser|LWLX60001680)' then 1 end::smallint as l
+      from recs
+  )
+  select lv.em, array_remove(array[
+           case when bool_or(lv.l = 1) then 1 end,
+           case when bool_or(lv.l = 2) then 2 end,
+           case when bool_or(lv.l = 3) then 3 end]::smallint[], null)
+    from lv group by lv.em;
+end $$;
+revoke execute on function public.pipeline_gih_levels() from anon;
+create or replace function public.dashboard_check_dropoffs()
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare cur uuid; prev uuid; prev_at timestamptz; n integer;
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  select i.id into cur from dashboard_imports i where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  select i.id, coalesce(i.data_through, i.completed_at) into prev, prev_at from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null order by i.completed_at desc offset 1 limit 1;
+  if cur is null or prev is null then return 0; end if;
+  -- back on the new list
+  update dashboard_dropped d set status = 'returned', returned_at = now()
+   where d.status <> 'returned'
+     and exists (select 1 from dashboard_records r where r.import_id = cur and r.em = d.email);
+  -- on the previous list, missing from the new one
+  -- both lists come straight from the (import_id, em) index, without reading whole rows
+  with p as (select distinct r.em from dashboard_records r where r.import_id = prev and r.em <> ''),
+  c as (select distinct r.em from dashboard_records r where r.import_id = cur and r.em <> ''),
+  gone as (select em from p except select em from c),
+  info as (
+    select g.em,
+      (array_agg(nullif(trim(r.rec->>'fn'), '') order by (nullif(trim(r.rec->>'fn'), '') is null), r.rec->>'ts' desc))[1] fn,
+      (array_agg(nullif(trim(r.rec->>'ln'), '') order by (nullif(trim(r.rec->>'ln'), '') is null), r.rec->>'ts' desc))[1] ln,
+      (array_agg(nullif(trim(r.rec->>'city'), '') order by (nullif(trim(r.rec->>'city'), '') is null), r.rec->>'ts' desc))[1] city,
+      (array_agg(nullif(trim(r.rec->>'st'), '') order by (nullif(trim(r.rec->>'st'), '') is null), r.rec->>'ts' desc))[1] st,
+      (array_agg(nullif(trim(r.rec->>'zip'), '') order by (nullif(trim(r.rec->>'zip'), '') is null), r.rec->>'ts' desc))[1] zip,
+      max(case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+               when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+               when t ~* '(handraiser|LWLX60001680)' then 1 end) lv
+    from gone g
+    join dashboard_records r on r.import_id = prev and r.em = g.em
+    cross join lateral (select coalesce(r.rec->>'camp', '') || ' ' || coalesce(r.rec->>'cc', '') t) x
+    group by g.em
+  )
+  insert into dashboard_dropped (email, first_name, last_name, city, state, zip, highest_level, last_seen_import_id, last_seen_at, dropped_import_id)
+  select em, fn, ln, city, st, zip, case when lv is null then null else 'L' || lv end, prev, prev_at, cur from info
+  on conflict (email) do update set
+    first_name = excluded.first_name, last_name = excluded.last_name, city = excluded.city, state = excluded.state, zip = excluded.zip,
+    highest_level = excluded.highest_level, last_seen_import_id = excluded.last_seen_import_id, last_seen_at = excluded.last_seen_at,
+    dropped_import_id = excluded.dropped_import_id, detected_at = now(), status = 'open', returned_at = null,
+    reviewed_by_name = null, reviewed_at = null
+  -- already recorded for this same import: leave it (and any review) alone
+  where dashboard_dropped.dropped_import_id is distinct from excluded.dropped_import_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.dashboard_check_dropoffs() from anon;
+analyze dashboard_records;
+notify pgrst, 'reload schema';
