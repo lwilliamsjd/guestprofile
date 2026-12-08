@@ -19,7 +19,7 @@
 
 * { box-sizing: border-box; }
 html, body {
-  margin: 0; padding: 0;
+  margin: 0; padding: 0; color-scheme: dark;
   background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -109,7 +109,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .kpi-label { font-size: 11px; color: var(--grey); text-transform: uppercase; letter-spacing: .05em; }
 
 /* ---------- table ---------- */
-.table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+.table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .crm-table { width: 100%; border-collapse: collapse; min-width: 760px; }
 .crm-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--grey-dim); padding: 11px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); white-space: nowrap; cursor: pointer; user-select: none; }
 .crm-table th:hover { color: var(--text); }
@@ -717,6 +717,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 @media (max-width: 760px) { .inq-vip-extra { grid-template-columns: 1fr 1fr; } .inq-vip-extra > .form-field:last-child { grid-column: 1 / -1; } }
 @media (max-width: 480px) { .inq-vip-extra { grid-template-columns: 1fr; } }
 .inq-mg { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; font-weight: 600; color: #6fa3ff; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-table .inq-mg { white-space: normal; overflow: visible; }
 .inq-mg svg { width: 13px; height: 13px; flex: none; }
 .inq-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .inq-multi { position: relative; }

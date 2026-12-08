@@ -23,6 +23,7 @@
 html, body {
   margin: 0;
   padding: 0;
+  color-scheme: dark;
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -261,6 +262,8 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .st-not-interested { color: var(--grey-dim); }
 
 /* ---------- table ---------- */
+/* thin dark scrollbar, only shows when the table is wider than the screen */
+.table-wrap { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .table-wrap {
   background: var(--panel);
   border: 1px solid var(--border);
