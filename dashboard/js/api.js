@@ -1,7 +1,7 @@
 // Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
 // Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612082259";
+import { supabase } from "./supabase-client.js?v=202612081712";
 export { supabase };
 
 export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
@@ -102,6 +102,8 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
     await supabase.from("dashboard_imports").delete().eq("id", imp.id); // its rows go with it
     throw new Error("The import didn't finish, so nothing changed: " + (e.message || e));
   }
+  // who was on the previous list but is missing from this one (kept for review), then tidy up
+  imp.dropped = await checkDropoffs();
   await pruneOldRecords(imp.id);
   await cachePut(String(imp.id), rows);
   return imp;
@@ -119,6 +121,31 @@ async function pruneOldRecords(keepId) {
     for (const o of old || []) await supabase.from("dashboard_records").delete().eq("import_id", o.id);
     return;
   }
+}
+
+// People on the previous list who are missing from the new one go to dashboard_dropped for an
+// admin to review. Returns how many newly dropped off (0 until the KEEP THE LAST 3 LISTS SQL has run).
+async function checkDropoffs() {
+  try { const { data, error } = await supabase.rpc("dashboard_check_dropoffs"); return error ? 0 : data || 0; } catch { return 0; }
+}
+const noDropped = (e) => /dashboard_dropped|schema cache|does not exist/i.test(e?.message || "");
+// [] with .missing = true until the KEEP THE LAST 3 LISTS SQL has been run.
+export async function listDropped() {
+  const { data, error } = await supabase.from("dashboard_dropped").select("*").order("detected_at", { ascending: false });
+  if (error) { const out = []; out.missing = noDropped(error); out.error = out.missing ? "" : error.message; return out; }
+  return data || [];
+}
+export async function reviewDropped(id, profile, reviewed = true) {
+  const { data, error } = await supabase.from("dashboard_dropped")
+    .update(reviewed ? { status: "reviewed", reviewed_by_name: profile?.full_name || null, reviewed_at: new Date().toISOString() } : { status: "open", reviewed_by_name: null, reviewed_at: null })
+    .eq("id", id).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+// For a Right to Delete request: removes the person from the dropped off list for good.
+export async function deleteDropped(id) {
+  const { error } = await supabase.from("dashboard_dropped").delete().eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 // Saves this import's Level 3 list (the hand off to Guest Tracker) so the Level 3 review can be

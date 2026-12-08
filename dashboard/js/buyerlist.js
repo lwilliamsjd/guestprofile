@@ -824,8 +824,14 @@ function subline() {
   const span = `${D.short(DATA.minCd)} – ${D.short(DATA.asOf)}, ${DATA.asOf.slice(0, 4)}`;
   return `GR GT buyer list · ${fmt0(DATA.recs.length)} records created ${span} · data through ${D.dshort(DATA.asOf)}${DATA.maxTs ? ' ' + D.time12(DATA.maxTs) : ''} · source: ${esc(sourceLabel())}`;
 }
+// "Dropped off" shows once anyone has dropped off between imports; the count is those still to review
+function droppedBtn() {
+  if (!DROPPED.some(d => d.status !== 'returned')) return '';
+  const open = DROPPED.filter(d => d.status === 'open').length;
+  return `<button type="button" class="btn${open ? ' warnbtn' : ''}" data-action="dropped-open" title="People on an earlier buyer list who are missing from the newest one">${icon('alert')}Dropped off${open ? ` <b>${fmt0(open)}</b>` : ''}</button>`;
+}
 function headActions(extra) {
-  return `${GRC.isAdmin ? `<button type="button" class="btn" data-action="import" title="Admins: import the latest FileMaker (GIH) export for everyone">${icon('upload')}Import export</button>` : ''}${extra || ''}<button type="button" class="btn" data-action="export-zip-xlsx" title="Download an Excel file of unique people by ZIP code, using the current filters">${icon('download')}ZIP counts (Excel)</button><button type="button" class="btn red" data-action="pdf-open">${icon('file')}Create PDF</button>`;
+  return `${droppedBtn()}${GRC.isAdmin ? `<button type="button" class="btn" data-action="import" title="Admins: import the latest FileMaker (GIH) export for everyone">${icon('upload')}Import export</button>` : ''}${extra || ''}<button type="button" class="btn" data-action="export-zip-xlsx" title="Download an Excel file of unique people by ZIP code, using the current filters">${icon('download')}ZIP counts (Excel)</button><button type="button" class="btn red" data-action="pdf-open">${icon('file')}Create PDF</button>`;
 }
 
 /* ---------- filter bar ---------- */
@@ -1155,6 +1161,7 @@ function zipLL(zip) {
 const zipXY = zip => { const g = zipLL(zip); return g ? PROJ(g.lng, g.lat) : null; };
 const SMALL_STATES = new Set(['RI', 'DE', 'DC', 'CT', 'NJ', 'MA', 'NH', 'VT', 'MD']);
 let DEALERS = [];
+let DROPPED = []; // people who dropped off between imports (dashboard_dropped), for review
 const dealerPoints = () => DEALERS.map(d => ({ ...d, ll: zipLL(d.zip) })).filter(d => d.ll).map(d => ({ ...d, xy: PROJ(d.ll.lng, d.ll.lat) })).filter(d => d.xy);
 // ZIP counts behind the measure: a level (Level 3 for the share), or everyone for All
 function heatPoints(EB, m) {
@@ -1279,6 +1286,32 @@ function dealersModalHtml() {
     h += `<div class="sectitle" style="margin-top:16px">${plural(DEALERS.length, 'dealer')}</div><div class="tw scrollbox" style="max-height:320px"><table class="t mini"><thead><tr><th>Dealer</th><th>City</th><th>State</th><th>ZIP</th><th>On the map</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>${DEALERS.map(d => { const k = known(d); return `<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.city || '')}</td><td>${esc(d.state || '')}</td><td class="code">${esc(d.zip || '')}</td><td>${k == null ? '<span class="muted">…</span>' : k ? `<span class="green">${icon('check', 12)}</span>` : '<span class="amber">ZIP not found</span>'}</td>${admin ? `<td class="num"><button type="button" class="iconbtn" data-action="dl-del" data-id="${esc(d.id)}" aria-label="Remove ${esc(d.name)}" title="Remove">${icon('x', 14)}</button></td>` : ''}</tr>`; }).join('')}</tbody></table></div>`;
   }
   return h + `</div><div class="mf"><button type="button" class="btn" data-action="close-modal">Close</button></div></div></div>`;
+}
+const fmtDay = x => { const t = new Date(x); return isNaN(t) ? '—' : `${MON[t.getMonth()]} ${t.getDate()}, ${t.getFullYear()}`; };
+function droppedModalHtml() {
+  const M = UI.modal, admin = GRC.isAdmin, show = M.show || 'open';
+  const close = `<div class="mf"><button type="button" class="btn" data-action="close-modal">Close</button></div></div></div>`;
+  let h = `<div class="modal-bg" data-action="modal-bg"><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div class="mh"><h3 id="mtitle">Dropped off the buyer list</h3><button type="button" class="iconbtn" data-action="close-modal" aria-label="Close">${icon('x', 18)}</button></div><div class="mb">`;
+  if (DROPPED.missing) return h + `<div class="xwarn">${icon('alert', 14)}<div><b>Run the KEEP THE LAST 3 LISTS SQL in Supabase first.</b> Then refresh this page.</div></div></div>` + close;
+  h += `<div class="hint" style="margin:0 0 12px">People who were on the previous import but are missing from the newest one. The usual reason is a <b>Right to Delete</b> request: ${admin ? 'delete them here too' : 'an admin deletes them here too'}. Otherwise it may be a gap in the export, worth raising with whoever runs it. Anyone who shows up on a later list is marked as back. People who reached Level 3 also stay in Guest Tracker.</div>`;
+  if (M.msg) h += `<div class="${M.err ? 'xwarn' : 'xok'}" style="margin:0 0 12px">${icon(M.err ? 'alert' : 'check', 14)}<div>${M.msg}</div></div>`;
+  const n = k => DROPPED.filter(d => d.status === k).length;
+  h += `<div class="seg" role="group" aria-label="Show" style="margin-bottom:10px">${[['open', 'To review'], ['reviewed', 'Reviewed'], ['returned', 'Back on the list']].map(([k, l]) => `<button type="button" class="${show === k ? 'on' : ''}" data-action="dr-show" data-v="${k}"${show === k ? ' aria-pressed="true"' : ''}>${l} <span class="muted">${fmt0(n(k))}</span></button>`).join('')}</div>`;
+  const rows = DROPPED.filter(d => d.status === show);
+  if (!rows.length) return h + `<div class="empty"><b>${show === 'open' ? 'No one to review.' : show === 'reviewed' ? 'Nothing reviewed yet.' : 'No one has come back yet.'}</b></div></div>` + close;
+  h += `<div class="tw scrollbox" style="max-height:380px"><table class="t mini"><thead><tr><th>Name</th><th>Email</th><th>Location</th><th>Highest</th><th>Last on the list</th><th>${show === 'returned' ? 'Back' : show === 'reviewed' ? 'Reviewed' : 'Noticed'}</th>${admin && show !== 'returned' ? '<th></th>' : ''}</tr></thead><tbody>${rows.map(d => {
+    const name = [d.first_name, d.last_name].filter(Boolean).join(' ') || '(no name)';
+    const loc = [d.city, d.state].filter(Boolean).join(', ') + (d.zip ? ` ${d.zip}` : '');
+    const when = show === 'returned' ? fmtDay(d.returned_at) : show === 'reviewed' ? `${fmtDay(d.reviewed_at)}${d.reviewed_by_name ? ` <span class="muted">· ${esc(d.reviewed_by_name)}</span>` : ''}` : fmtDay(d.detected_at);
+    const acts = admin && show !== 'returned' ? `<td class="nowrap">${show === 'open' ? `<button type="button" class="btn sm" data-action="dr-review" data-id="${d.id}">Reviewed</button>` : `<button type="button" class="btn sm" data-action="dr-reopen" data-id="${d.id}">Reopen</button>`} <button type="button" class="btn sm" data-action="dr-del" data-id="${d.id}" title="For a Right to Delete request: removes them from this list for good">Delete</button></td>` : '';
+    return `<tr><td><b>${esc(name)}</b></td><td>${esc(d.email)}</td><td>${esc(loc || '—')}</td><td class="nowrap">${d.highest_level ? lvChip(d.highest_level) : '<span class="muted">—</span>'}</td><td class="nowrap">${fmtDay(d.last_seen_at)}</td><td class="nowrap">${when}</td>${acts}</tr>`;
+  }).join('')}</tbody></table></div>`;
+  return h + `</div>` + close;
+}
+async function droppedAction(id, fn, done) {
+  const M = UI.modal; if (!M) return;
+  try { await fn(); M.msg = done; M.err = false; } catch (e) { M.msg = esc(e.message || String(e)); M.err = true; }
+  renderModal(); render();
 }
 async function addDealerRows(rows, label) {
   const M = UI.modal; if (!M) return;
@@ -1467,6 +1500,7 @@ function renderModal() {
   if (UI.modal.type === 'px') { root.innerHTML = pxModalHtml(); return; }
   if (UI.modal.type === 'file') { root.innerHTML = fileModalHtml(); return; }
   if (UI.modal.type === 'dealers') { root.innerHTML = dealersModalHtml(); return; }
+  if (UI.modal.type === 'dropped') { root.innerHTML = droppedModalHtml(); return; }
   const p = DATA.people.find(x => x.key === UI.modal.key);
   if (!p) { root.innerHTML = ''; return; }
   const recs = p.recs.slice().reverse();
@@ -1616,13 +1650,14 @@ async function onFilePicked(file) {
     UI.importing = false;
     useSource({ objs: C.rows, imp }); resetFilters(); UI.modal = null; render();
     if (DATA.truncated) { toast(`Imported ${fmt0(DATA.recs.length)} records, but FileMaker found ${fmt0(DATA.truncated.of)}. This export stopped part way; re-run it.`); return; }
-    toast(`Imported ${fmt0(DATA.recs.length)} records (${fmt0(DATA.people.length)} people).`);
+    if (GRC.api.listDropped) { DROPPED = await GRC.api.listDropped().catch(() => DROPPED); render(); }
+    toast(`Imported ${fmt0(DATA.recs.length)} records (${fmt0(DATA.people.length)} people).${imp.dropped ? ` ${fmt0(imp.dropped)} ${imp.dropped === 1 ? 'person' : 'people'} dropped off since the last list: see Dropped off.` : ''}`);
     // saved so the Level 3 review can be reopened later from Level 3 Data, by this admin or another
     const l3Id = l3.length ? await GRC.api.saveLevel3Handoff('Sales Dashboard: ' + file.name, l3).catch(() => null) : null;
     if (l3.length && confirm(`Send the ${fmt0(l3.length)} Level 3 ${l3.length === 1 ? 'person' : 'people'} to Level 3 Data in Guest Tracker?\n\nThey go through the usual Level 3 import there: anyone already on file is matched by email or name and ZIP (not added twice), and name only matches wait for your review. Nothing is saved until you click Import on that page.${l3Id ? '\n\nIf you skip this or leave review choices for later, anyone with Sales Dashboard access can reopen it from Level 3 Data.' : ''}`)) {
       try { localStorage.setItem('grc-l3-handoff', JSON.stringify({ id: l3Id, file: 'Sales Dashboard: ' + file.name, rows: l3 })); location.href = '../profiles/#/level3/import'; }
       catch (e) { toast('Could not hand the list over: ' + (e.message || e)); }
-    }
+    } else if (imp.dropped) { UI.modal = { type: 'dropped', show: 'open' }; renderModal(); }
   } catch (e) {
     UI.importing = false;
     toast(e && e.message ? e.message : 'That file could not be read.');
@@ -1656,7 +1691,8 @@ function sourceLabel() {
 async function bootData() {
   UI.dbMissing = false; UI.loadError = '';
   try {
-    const [r, dl] = await Promise.all([GRC.api.loadRecords(), GRC.api.listDealers ? GRC.api.listDealers().catch(() => []) : []]);
+    const [r, dl, dr] = await Promise.all([GRC.api.loadRecords(), GRC.api.listDealers ? GRC.api.listDealers().catch(() => []) : [], GRC.api.listDropped ? GRC.api.listDropped().catch(() => []) : []]);
+    DROPPED = dr || [];
     DEALERS = dl || []; DEALERS.missing = !!(dl && dl.missing);
     if (r.missing) UI.dbMissing = true;
     else {
@@ -2388,6 +2424,11 @@ const ACTIONS = {
   'pdf-preview': async () => { UI.modal = null; renderModal(); if (pdfNeedsZips()) await loadZips(); openPreview(); },
   'pdf-print': async () => { UI.modal = null; renderModal(); if (pdfNeedsZips()) await loadZips(); printReport(); },
   tog: el => { const k = el.dataset.k; UI[k] = !UI[k]; render(); },
+  'dropped-open': () => { UI.modal = { type: 'dropped', show: DROPPED.some(d => d.status === 'open') ? 'open' : 'reviewed' }; closeMenus(); renderModal(); },
+  'dr-show': el => { if (UI.modal) { UI.modal.show = el.dataset.v; UI.modal.msg = ''; renderModal(); } },
+  'dr-review': el => droppedAction(el.dataset.id, async () => { const u = await GRC.api.reviewDropped(el.dataset.id, GRC.profile, true); DROPPED = DROPPED.map(d => d.id === u.id ? u : d); }, 'Marked as reviewed.'),
+  'dr-reopen': el => droppedAction(el.dataset.id, async () => { const u = await GRC.api.reviewDropped(el.dataset.id, GRC.profile, false); DROPPED = DROPPED.map(d => d.id === u.id ? u : d); }, 'Moved back to review.'),
+  'dr-del': el => { const d = DROPPED.find(x => x.id === el.dataset.id); if (!d || !confirm(`Delete ${[d.first_name, d.last_name].filter(Boolean).join(' ') || d.email} from the dropped off list for good?\n\nUse this for a Right to Delete request. It can't be undone.`)) return; droppedAction(d.id, async () => { await GRC.api.deleteDropped(d.id); DROPPED = DROPPED.filter(x => x.id !== d.id); }, 'Deleted.'); },
   'dealers-open': () => { UI.modal = { type: 'dealers' }; closeMenus(); renderModal(); if (!GEO.z5) loadZips(); const f = document.getElementById('dl-paste'); if (f) f.focus(); },
   'dl-add-paste': () => { const M = UI.modal; if (!M) return; const P = parseDealers(M.paste); if (!P.rows.length) { M.msg = P.bad.length ? `Couldn't read ${plural(P.bad.length, 'line')}: each line needs a name and a 5 digit ZIP.` : 'Paste one dealer per line first.'; M.err = true; renderModal(); return; } addDealerRows(P.rows, 'they').then(() => { if (P.bad.length && UI.modal) { UI.modal.msg += ` Skipped ${plural(P.bad.length, 'line')} without a name and 5 digit ZIP.`; renderModal(); } }); },
   'dl-add-crm': async () => { const M = UI.modal; if (!M) return; M.busy = true; renderModal(); try { const rows = await GRC.api.crmDealers(); M.busy = false; if (!rows.length) { M.msg = 'The Concierge CRM has no participating dealers with a ZIP.'; M.err = true; renderModal(); return; } await addDealerRows(rows, 'they'); } catch (e) { M.busy = false; M.msg = esc(e.message || 'Could not read the Concierge CRM dealers.'); M.err = true; renderModal(); } },

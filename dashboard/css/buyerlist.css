@@ -69,6 +69,8 @@ h1,h2,h3,h4{margin:0}
 .btn:hover{border-color:#45454C;background:#141417}
 .btn.red{background:var(--red);border-color:var(--red);color:#fff}
 .btn.red:hover{background:#C70818}
+.btn.warnbtn{border-color:rgba(245,184,65,.55);color:var(--amber)}
+.btn.warnbtn b{color:var(--text);margin-left:2px}
 .btn.sm{font-size:12px;padding:5px 9px}
 .btn.ghost{border-color:transparent}
 .btn.danger{color:var(--red-text)}

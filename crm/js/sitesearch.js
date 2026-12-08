@@ -98,7 +98,11 @@ async function runSearch(q) {
   // can be the same person: keep one per email.
   if (a.dash) {
     add("dashboard", "Buyer list", "Sales Dashboard", async () => {
-      const rows = data(await sb.from("dashboard_records").select("rec->>fn, rec->>ln, rec->>em, rec->>city, rec->>st")
+      // only the current list (the last few imports are kept as a safety copy)
+      const cur = data(await sb.from("dashboard_imports").select("id").not("completed_at", "is", null).is("undone_at", null)
+        .order("completed_at", { ascending: false }).limit(1))[0];
+      if (!cur) return [];
+      const rows = data(await sb.from("dashboard_records").select("rec->>fn, rec->>ln, rec->>em, rec->>city, rec->>st").eq("import_id", cur.id)
         .or(wordFilter(ws, ["rec->>fn", "rec->>ln", "rec->>em", "rec->>city"])).limit(300));
       const seen = new Map();
       for (const r of rows) {

@@ -2177,3 +2177,110 @@ begin
 end $$;
 revoke execute on function public.dashboard_prune_old_records() from anon;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: KEEP THE LAST 3 LISTS + DROP-OFF CHECK (Dec 2026, Rob)
+-- 1. dashboard_prune_old_records() now keeps the 3 newest finished imports (the current list
+--    plus two earlier ones as a safety copy) and removes the rows of anything older, 5000 rows
+--    per call. Everything still reads only the current list.
+-- 2. dashboard_dropped: anyone who was on the previous list but is missing from the new one,
+--    kept for an admin to review (Right to Delete, or a gap in the export). If they show up in
+--    a later list they are marked returned. Read = Sales Dashboard access, change = admins.
+-- 3. dashboard_check_dropoffs(): run by the import right after a list is saved; returns how many
+--    people newly dropped off. Admins only.
+-- Safe to run more than once.
+-- ============================================================
+create or replace function public.dashboard_prune_old_records()
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare keep uuid[]; n integer;
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  select array_agg(id) into keep from (
+    select i.id from dashboard_imports i where i.completed_at is not null and i.undone_at is null
+     order by i.completed_at desc limit 3) k;
+  if keep is null then return 0; end if;
+  -- older imports, plus abandoned unfinished ones (an import still running is left alone)
+  delete from dashboard_records where id in (
+    select r.id from dashboard_records r join dashboard_imports i on i.id = r.import_id
+     where i.id <> all(keep) and (i.completed_at is not null or i.created_at < now() - interval '1 hour')
+     limit 5000);
+  select count(*) into n from dashboard_records r join dashboard_imports i on i.id = r.import_id
+   where i.id <> all(keep) and (i.completed_at is not null or i.created_at < now() - interval '1 hour');
+  return n;
+end $$;
+revoke execute on function public.dashboard_prune_old_records() from anon;
+
+create table if not exists dashboard_dropped (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  first_name text,
+  last_name text,
+  city text,
+  state text,
+  zip text,
+  highest_level text,
+  last_seen_import_id uuid references dashboard_imports(id) on delete set null,
+  last_seen_at timestamptz,
+  dropped_import_id uuid references dashboard_imports(id) on delete set null,
+  detected_at timestamptz not null default now(),
+  status text not null default 'open' check (status in ('open', 'reviewed', 'returned')),
+  returned_at timestamptz,
+  reviewed_by_name text,
+  reviewed_at timestamptz
+);
+alter table dashboard_dropped enable row level security;
+drop policy if exists dash_dropped_read on dashboard_dropped;
+drop policy if exists dash_dropped_write on dashboard_dropped;
+create policy dash_dropped_read on dashboard_dropped for select to authenticated using (public.has_dashboard_access());
+create policy dash_dropped_write on dashboard_dropped for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on dashboard_dropped from anon;
+
+create or replace function public.dashboard_check_dropoffs()
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare cur uuid; prev uuid; prev_at timestamptz; n integer;
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  select i.id into cur from dashboard_imports i where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  select i.id, coalesce(i.data_through, i.completed_at) into prev, prev_at from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null order by i.completed_at desc offset 1 limit 1;
+  if cur is null or prev is null then return 0; end if;
+  -- back on the new list
+  update dashboard_dropped d set status = 'returned', returned_at = now()
+   where d.status <> 'returned'
+     and exists (select 1 from dashboard_records r where r.import_id = cur and lower(trim(r.rec->>'em')) = d.email);
+  -- on the previous list, missing from the new one
+  with p as (select distinct lower(trim(r.rec->>'em')) em from dashboard_records r where r.import_id = prev and coalesce(trim(r.rec->>'em'), '') <> ''),
+  c as (select distinct lower(trim(r.rec->>'em')) em from dashboard_records r where r.import_id = cur and coalesce(trim(r.rec->>'em'), '') <> ''),
+  gone as (select em from p except select em from c),
+  info as (
+    select g.em,
+      (array_agg(nullif(trim(r.rec->>'fn'), '') order by (nullif(trim(r.rec->>'fn'), '') is null), r.rec->>'ts' desc))[1] fn,
+      (array_agg(nullif(trim(r.rec->>'ln'), '') order by (nullif(trim(r.rec->>'ln'), '') is null), r.rec->>'ts' desc))[1] ln,
+      (array_agg(nullif(trim(r.rec->>'city'), '') order by (nullif(trim(r.rec->>'city'), '') is null), r.rec->>'ts' desc))[1] city,
+      (array_agg(nullif(trim(r.rec->>'st'), '') order by (nullif(trim(r.rec->>'st'), '') is null), r.rec->>'ts' desc))[1] st,
+      (array_agg(nullif(trim(r.rec->>'zip'), '') order by (nullif(trim(r.rec->>'zip'), '') is null), r.rec->>'ts' desc))[1] zip,
+      max(case when t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+               when t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+               when t ~* '(handraiser|LWLX60001680)' then 1 end) lv
+    from gone g
+    join dashboard_records r on r.import_id = prev and lower(trim(r.rec->>'em')) = g.em
+    cross join lateral (select coalesce(r.rec->>'camp', '') || ' ' || coalesce(r.rec->>'cc', '') t) x
+    group by g.em
+  )
+  insert into dashboard_dropped (email, first_name, last_name, city, state, zip, highest_level, last_seen_import_id, last_seen_at, dropped_import_id)
+  select em, fn, ln, city, st, zip, case when lv is null then null else 'L' || lv end, prev, prev_at, cur from info
+  on conflict (email) do update set
+    first_name = excluded.first_name, last_name = excluded.last_name, city = excluded.city, state = excluded.state, zip = excluded.zip,
+    highest_level = excluded.highest_level, last_seen_import_id = excluded.last_seen_import_id, last_seen_at = excluded.last_seen_at,
+    dropped_import_id = excluded.dropped_import_id, detected_at = now(), status = 'open', returned_at = null,
+    reviewed_by_name = null, reviewed_at = null
+  -- already recorded for this same import: leave it (and any review) alone
+  where dashboard_dropped.dropped_import_id is distinct from excluded.dropped_import_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.dashboard_check_dropoffs() from anon;
+notify pgrst, 'reload schema';
