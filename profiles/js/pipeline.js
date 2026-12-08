@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612081626";
+import { GRGT_LOGO } from "./logo.js?v=202612081629";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -146,7 +146,7 @@ const pctS = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 const recOf = (k) => RECS.find((r) => r.key === k) || RECS[3];
 
 // Tags in order of importance, so a narrow cell trims the least important. LFA Owner shows on every
-// stage; ME List shows on every stage on screen, but the PDF keeps it to Inquiries (buildPipelineReport clears it elsewhere).
+// stage; so does ME List (applicants also get it from a linked inquiry).
 // When the full labels won't fit the cell (about 160px), they shorten (AG, ME, LFA, DNC) instead of being cut off.
 function tags(r) {
   const t = [];
@@ -208,10 +208,6 @@ export const PIPELINE_COLS = COLS;
 const ROWS = { app: 23, inq: 23, l3: 23 };
 
 export function buildPipelineReport(P, opts = {}) {
-  // ME List stays off the PDF for Applicants and Level 3 (Rob: kept in the records for reporting, not printed there)
-  const noMe = (r) => (r.me ? { ...r, me: false } : r);
-  P = { ...P, app: P.app.map(noMe), l3: P.l3.map(noMe) };
-  P.all = [...P.app, ...P.inq, ...P.l3];
   const S = pipelineStats(P);
   const generated = new Date().toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   const title = opts.title || "GR GT Guest Pipeline";
@@ -243,6 +239,7 @@ export function buildPipelineReport(P, opts = {}) {
       <div class="k"><b>${S.nominated}</b><span>Dealer nominated</span></div>
       <div class="k"><b>${S.gih3}</b><span>Reached GIH Level 3</span></div>
       <div class="k"><b>${S.lfa}</b><span>LFA owners</span></div>
+      <div class="k"><b>${S.me}</b><span>ME List</span></div>
       <div class="k"><b>${S.l3Month}</b><span>New Level 3, 30 days</span></div>
     </div>
     <div class="three">
@@ -270,7 +267,7 @@ export function buildPipelineReport(P, opts = {}) {
   const legend = {
     app: `<span class="lg"><i class="rd" style="background:${RECS[0].color}"></i>Green = Approve</span><span class="lg"><i class="rd" style="background:${RECS[1].color}"></i>Yellow = Waitlist</span><span class="lg"><i class="rd" style="background:${RECS[2].color}"></i>Red = Decline</span><span class="lg"><i class="rd" style="background:${RECS[3].color}"></i>Not set</span><br><span class="mut">Short tags: ${TAG_KEY}</span>`,
     inq: `${P.inq.some((r) => r.me) ? `<span class="tg me">ME List</span> ${P.inq.filter((r) => r.me).length} · ` : ""}Sorted AG Approved, then VIP, then name<br><span class="mut">Short tags: ${TAG_KEY}</span>`,
-    l3: `Newest Level 3 first${P.l3.some((r) => r.lfa) ? ` · <span class="tg lfa">LFA</span> LFA Owner` : ""}<br><span class="mut">Nearest = closest participating dealer by ZIP, not a relationship</span>`,
+    l3: `Newest Level 3 first${P.l3.some((r) => r.me) ? ` · <span class="tg me">ME</span> ME List` : ""}${P.l3.some((r) => r.lfa) ? ` · <span class="tg lfa">LFA</span> LFA Owner` : ""}<br><span class="mut">Nearest = closest participating dealer by ZIP, not a relationship</span>`,
   };
   const table = (key, rows) => `<table class="t list"><colgroup>${COLS[key].map((c) => `<col style="width:${c.w}px">`).join("")}</colgroup><thead><tr>${COLS[key].map((c) => `<th>${c.h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${COLS[key].map((c) => `<td>${c.c(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   STAGES.forEach((s) => {
@@ -325,7 +322,7 @@ h3 { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: u
 .sp { height: 6px; background: #f1f1f3; border-radius: 3px; overflow: hidden; margin-top: 6px; } .sp i { display: block; height: 100%; background: var(--c); }
 .sx { font-size: 10px; color: #8a8a92; margin-top: 3px; }
 .arrow { align-self: center; font-size: 26px; color: #c4c4ca; font-weight: 300; }
-.kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-bottom: 14px; }
 .k { border: 1px solid #e3e3e7; border-radius: 8px; padding: 8px 12px; }
 .k b { display: block; font-size: 22px; font-weight: 800; line-height: 1.1; } .k b.gold { color: #b88a1e; }
 .k span { font-size: 10.5px; color: #5c5c64; }
