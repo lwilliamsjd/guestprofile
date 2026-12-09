@@ -122,6 +122,8 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .cell-name { font-weight: 600; }
 .col-asmt { text-align: center; }
 .rec-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; box-shadow: 0 0 0 2px rgba(255,255,255,.08); }
+.list-count { font-size: 13px; margin: 0 0 8px 2px; }
+.list-count b { color: var(--text, #fff); }
 .cell-sub { font-size: 11.5px; margin-top: 2px; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--grey-dim); font-size: 14px; }
 .loading { padding: 40px; text-align: center; color: var(--grey-dim); }
