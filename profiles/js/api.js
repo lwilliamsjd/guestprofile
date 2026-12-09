@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612091939";
+import { supabase } from "./supabase-client.js?v=202612091945";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -360,6 +360,7 @@ export async function moveInquiriesTo(ids, source, profile) {
 }
 // Just enough of every inquiry to spot duplicates across both pages.
 export async function listInquiryKeys() {
+  try { return await fetchAll(() => supabase.from("inquiries").select("id, name, email, phone, source, received_on, status, merged_into, merged_by_name").order("id")); } catch {}
   try { return await fetchAll(() => supabase.from("inquiries").select("id, name, email, phone, source, received_on, status").order("id")); }
   catch { return fetchAll(() => supabase.from("inquiries").select("id, name, email, phone, received_on, status").order("id")); }
 }
@@ -439,6 +440,17 @@ export async function pipelineGihLevels() {
 export async function inquiryEmailSiblings() {
   const { data, error } = await supabase.rpc("inquiry_email_siblings");
   return error ? [] : data || [];
+}
+// Merge two Inquiries / Level 3 / Referrals entries by hand (the database picks the main record); unmerge takes the link off one
+export async function mergeInquiries(a, b) {
+  const { data, error } = await supabase.rpc("merge_inquiries", { p_a: a, p_b: b });
+  if (error) throw new Error(/function|schema cache/i.test(error.message) ? "Run the MERGE TWO ENTRIES BY HAND SQL in Supabase first." : error.message);
+  return data || {};
+}
+export async function unmergeInquiry(id) {
+  const { data, error } = await supabase.rpc("unmerge_inquiry", { p_id: id });
+  if (error) throw new Error(/function|schema cache/i.test(error.message) ? "Run the MERGE TWO ENTRIES BY HAND SQL in Supabase first." : error.message);
+  return data || {};
 }
 export async function mergeGuestInquiry(guestId, inquiryId) {
   const { data, error } = await supabase.rpc("merge_guest_inquiry", { p_guest: guestId, p_inquiry: inquiryId || null });

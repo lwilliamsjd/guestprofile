@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612091939";
+import { GRGT_LOGO } from "./logo.js?v=202612091945";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -102,7 +102,9 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   });
   const inq = direct.map((q) => mapInq(q, "inq"));
   // someone on both lists (same email) has already been in touch: count them once, under Inquiries
-  const l3 = open.filter((q) => q.source === "website" && !(q.email && directEmails.has(low(q.email)))).map((q) => mapInq(q, "l3"));
+  // (same for a Level 3 entry merged by hand with an open inquiry)
+  const directIds = new Set(direct.map((q) => q.id)), mergedIntoL3 = new Set(direct.map((q) => q.merged_into).filter(Boolean));
+  const l3 = open.filter((q) => q.source === "website" && !(q.email && directEmails.has(low(q.email))) && !(q.merged_into && directIds.has(q.merged_into)) && !mergedIntoL3.has(q.id)).map((q) => mapInq(q, "l3"));
 
   const recOrder = (r) => ["Approve", "Waitlist", "", "Decline"].indexOf(r.rec);
   app.sort((a, b) => recOrder(a) - recOrder(b) || (b.vip - a.vip) || a.name.localeCompare(b.name));

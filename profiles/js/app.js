@@ -5,19 +5,19 @@ import {
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
-  listInquiries, listInquiryKeys, moveInquiriesTo, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
+  listInquiries, listInquiryKeys, moveInquiriesTo, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612091939";
+} from "./api.js?v=202612091945";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612091939";
-import { SUPABASE_URL } from "./config.js?v=202612091939";
-import { supabase } from "./supabase-client.js?v=202612091939";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091939";
+} from "./outputs.js?v=202612091945";
+import { SUPABASE_URL } from "./config.js?v=202612091945";
+import { supabase } from "./supabase-client.js?v=202612091945";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091945";
 
 const app = document.getElementById("app");
 
@@ -1771,7 +1771,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091939"), import("./pipelinemap.js?v=202612091939")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091945"), import("./pipelinemap.js?v=202612091945")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2478,7 +2478,9 @@ async function renderInquiries(seq, src = "direct") {
     const other = sb.filter((x) => (x.sibling_source || "direct") !== src), same = sb.length - other.length;
     const otherPages = [...new Set(other.map((x) => SRC[srcOf({ source: x.sibling_source })].title))];
     const parts = [other.length ? `also in ${otherPages.join(" and ")}` : "", same ? `${same} more ${S.title} ${same === 1 ? "entry" : "entries"}` : ""].filter(Boolean);
-    return `<div class="inq-mg inq-merged" title="Same email, so these records are merged automatically and share their details">${I.merge}Merged · ${parts.join(" · ")}</div>`;
+    const byHand = sb.filter((x) => x.same_email === false);
+    const tip = byHand.length ? `Merged by ${[...new Set(byHand.map((x) => x.merged_by_name || "a teammate"))].join(", ")}: these records are the same person and share their details` : "Same email, so these records are merged automatically and share their details";
+    return `<div class="inq-mg inq-merged" title="${escapeHtml(tip)}">${I.merge}Merged · ${parts.join(" · ")}</div>`;
   };
   const invSent = (r) => !!r.invite_sent_at || (linksOf(r) || []).some((l) => l.invite_sent_at);
   if (seq !== renderSeq) return;
@@ -2809,17 +2811,21 @@ async function renderInquiryForm(route, seq) {
   function paintMatches() {
     const n = normName($("i-name").value), em = normEmail($("i-email").value), ph = normPhone($("i-phone").value);
     const rows = [], same = [];
+    const myRoot = rec ? rec.merged_into || rec.id : null;
     for (const o of others) {
-      if (em && normEmail(o.email) === em) {   // same email = same person, merged automatically
-        same.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${SRC[srcOf(o)].title} ${o.received_on ? fmtDate(o.received_on) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""}${o.status === "Moved" ? ` · <b>moved to profiles</b>` : ""}`);
+      const sameEmail = em && normEmail(o.email) === em;   // same email = same person, merged automatically
+      const byHand = rec && (o.merged_into || o.id) === myRoot;   // merged with the Merge button
+      if (sameEmail || byHand) {
+        const child = o.merged_into === rec?.id ? o : rec?.merged_into === o.id ? rec : null;   // the one holding the link
+        same.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${SRC[srcOf(o)].title} ${o.received_on ? fmtDate(o.received_on) : ""}${o.email && !sameEmail ? " · " + escapeHtml(o.email) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""}${o.status === "Moved" ? ` · <b>moved to profiles</b>` : ""} <span class="muted">(${sameEmail ? "same email" : `merged${(child || o).merged_by_name ? ` by ${escapeHtml((child || o).merged_by_name)}` : ""}`})</span>${!sameEmail && child ? ` <button type="button" class="btn btn-sm" data-unmerge-inq="${child.id}">Unmerge</button>` : ""}`);
         continue;
       }
-      const why = [n.length > 2 && normName(o.name) === n && "name", em && normEmail(o.email) === em && "email", ph && normPhone(o.phone) === ph && "phone"].filter(Boolean);
-      if (why.length) rows.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "direct" ? "inquiry" : SRC[srcOf(o)].title} ${o.received_on ? fmtDate(o.received_on) : ""}${o.email ? " · " + escapeHtml(o.email) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""} <span class="muted">(same ${why.join(" and ")})</span>`);
+      const why = [n.length > 2 && normName(o.name) === n && "name", ph && normPhone(o.phone) === ph && "phone"].filter(Boolean);
+      if (why.length) rows.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "direct" ? "inquiry" : SRC[srcOf(o)].title} ${o.received_on ? fmtDate(o.received_on) : ""}${o.email ? " · " + escapeHtml(o.email) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""} <span class="muted">(same ${why.join(" and ")})</span>${rec ? ` <button type="button" class="btn btn-sm inq-merge-btn" data-merge-inq="${o.id}" data-merge-name="${escapeHtml(o.name)}" data-merge-src="${srcOf(o)}">${I.merge}Merge</button>` : ""}`);
     }
     if (n.length > 2) for (const p of profiles) if (normName(p.name) === n && p.id !== rec?.applicant_id) rows.push(`<a href="#/p/${p.id}" target="_blank" rel="noopener">${escapeHtml(p.name)}</a> · applicant profile${p.preferred_dealer ? " · " + escapeHtml(p.preferred_dealer) : ""} <span class="muted">(same name)</span>`);
     if (n.length > 2 && guestHits.key === n) rows.push(...meisterGuestLine(guestHits.rows.filter((m) => !(m.guest_id && linkedGuestIds.has(m.guest_id)) && m.merged_inquiry_id !== rec?.id), false, rec?.id || null));
-    $("i-match").innerHTML = (same.length ? `<div class="match-flag merged-flag">${I.merge}<div><b>${rec ? "Merged records" : "Will be merged automatically"} <span class="muted">(same email: they share the invite email, GIH Level 3, ZIP, phone and profile status)</span></b>${same.map((m) => `<div class="match-row">${m}</div>`).join("")}</div></div>` : "") + inquiryMatchHtml(rows, "Possible match already on file");
+    $("i-match").innerHTML = (same.length ? `<div class="match-flag merged-flag">${I.merge}<div><b>${rec ? "Merged records" : "Will be merged automatically"} <span class="muted">(same person: they share the invite email, GIH Level 3, ZIP, phone and profile status)</span></b>${same.map((m) => `<div class="match-row">${m}</div>`).join("")}</div></div>` : "") + inquiryMatchHtml(rows, "Possible match already on file");
     if (n.length > 2 && guestHits.key !== n) lookupGuests(n, $("i-name").value);
   }
   // names on Meisters' Guests tabs are looked up on the server (a short pause after typing)
@@ -2865,6 +2871,8 @@ async function renderInquiryForm(route, seq) {
   }
   paintGuestLinks();
   async function onMergeClick(e) {
+    const qb = e.target.closest("[data-merge-inq]"), qu = e.target.closest("[data-unmerge-inq]");
+    if (qb || qu) return onMergeInquiry(e, qb, qu);
     const mb = e.target.closest("[data-merge-guest]"), ub = e.target.closest("[data-unmerge-guest]");
     if (!mb && !ub) return;
     e.preventDefault();
@@ -2884,6 +2892,22 @@ async function renderInquiryForm(route, seq) {
       paintMatches(); paintGuestLinks();
     } catch (err) { alert("Couldn't " + (mb ? "merge" : "unmerge") + ": " + err.message); if (mb) mb.disabled = false; if (ub) ub.disabled = false; }
   }
+  // Merge with another Inquiries / Level 3 / Referrals entry flagged as a possible match (name or phone).
+  // The direct inquiry stays the main record; both stay on their pages, marked Merged. The page reloads after.
+  async function onMergeInquiry(e, qb, qu) {
+    e.preventDefault();
+    const here = src === "website" ? "Level 3 entry" : src === "referral" ? "referral" : "inquiry";
+    const there = { direct: "inquiry", website: "Level 3 entry", referral: "referral" }[qb?.dataset.mergeSrc] || "entry";
+    if (qb && !confirm(`Merge ${qb.dataset.mergeName} (${there}) with this ${here}?\n\nThey'll be tracked as the same person: both stay on their pages, marked Merged, and share GIH Level 3, the invite email, a blank ZIP, phone or email, and profile status. Unsaved changes on this page are discarded, so save first if you changed anything.`)) return;
+    if (qu && !confirm("Unmerge these entries? Both stay; only the link is removed.")) return;
+    (qb || qu).disabled = true;
+    try {
+      if (qb) { const r = await mergeInquiries(rec.id, qb.dataset.mergeInq); toast(r.email_filled ? "Merged (email filled in, so they now share it)" : "Merged"); }
+      else { await unmergeInquiry(qu.dataset.unmergeInq); toast("Unmerged"); }
+      dirty = false;
+      render();
+    } catch (err) { alert("Couldn't " + (qb ? "merge" : "unmerge") + ": " + err.message); (qb || qu).disabled = false; }
+  }
   $("inq-glinks")?.addEventListener("click", onMergeClick);
   $("i-match")?.addEventListener("click", onMergeClick);
   $("i-dealer").addEventListener("input", () => { dealerMiles = null; });
@@ -2896,7 +2920,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091939");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091945");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3356,7 +3380,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091939");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091945");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3459,7 +3483,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091939"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091945"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3531,7 +3555,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091939");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091945");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

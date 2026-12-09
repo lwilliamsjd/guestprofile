@@ -2461,3 +2461,166 @@ alter table inquiries drop constraint if exists inquiries_source_check;
 alter table inquiries add constraint inquiries_source_check check (source in ('direct','website','referral'));
 alter table inquiries add column if not exists was_referral boolean not null default false;
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- MERGE TWO ENTRIES BY HAND (Dec 2026, Logan)
+-- A Level 3 Data entry and an Inquiry (or any two Inquiries / Level 3 /
+-- Referrals entries) flagged as the same person by name or phone, but without
+-- the same email, can now be merged with a Merge button. The direct inquiry is
+-- the main record (then Referrals, then Level 3; the older one on a tie); the
+-- other points at it through merged_into. Both stay on their pages, marked
+-- Merged, and from then on share GIH Level 3, the invite email, a blank ZIP or
+-- phone, and moved to profiles, like a same email merge. A blank email on one
+-- side is filled from the other, so they also merge by email everywhere.
+-- Unmerge removes only the link (and reopens what the merge itself moved).
+-- Safe to run twice.
+-- =====================================================================
+alter table inquiries add column if not exists merged_into uuid references inquiries(id) on delete set null;
+alter table inquiries add column if not exists merged_at timestamptz;
+alter table inquiries add column if not exists merged_by_name text;
+create index if not exists inquiries_merged_into_idx on inquiries (merged_into) where merged_into is not null;
+
+-- Bring a merged pair into step. Re-entry is blocked while it runs.
+create or replace function public.sync_merged_pair(p_a uuid, p_b uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare a inquiries; b inquiries; x inquiries; v_inv timestamptz; v_inv_by text; v_app uuid; v_app_name text;
+begin
+  if coalesce(current_setting('app.merge_sync', true), '') = '1' then return; end if;
+  select * into a from inquiries where id = p_a;
+  select * into b from inquiries where id = p_b;
+  if a.id is null or b.id is null or a.id = b.id then return; end if;
+  perform set_config('app.merge_sync', '1', true);
+
+  -- GIH Level 3 on one means GIH Level 3 on both (undoing that Level 3 import takes it back off)
+  if (3 = any(coalesce(a.gih_levels, '{}'))) <> (3 = any(coalesce(b.gih_levels, '{}'))) then
+    if 3 = any(coalesce(a.gih_levels, '{}')) then x := a; else x := b; end if;
+    update inquiries set gih_levels = array_append(coalesce(gih_levels, '{}'), 3::smallint),
+           gih3_added_at = case when coalesce(x.import_batch, x.gih3_batch) is not null then now() else gih3_added_at end,
+           gih3_batch = coalesce(x.import_batch, x.gih3_batch, gih3_batch)
+     where id in (a.id, b.id) and not (3 = any(coalesce(gih_levels, '{}')));
+  end if;
+
+  -- invite email: the earliest one counts for both
+  if a.invite_sent_at is not null or b.invite_sent_at is not null then
+    if b.invite_sent_at is null or (a.invite_sent_at is not null and a.invite_sent_at <= b.invite_sent_at)
+      then v_inv := a.invite_sent_at; v_inv_by := a.invite_sent_by_name;
+      else v_inv := b.invite_sent_at; v_inv_by := b.invite_sent_by_name; end if;
+    update inquiries set invite_sent_at = v_inv, invite_sent_by_name = v_inv_by where id in (a.id, b.id) and invite_sent_at is null;
+  end if;
+
+  -- fill a blank ZIP or phone from the other
+  update inquiries set zip = public.zip5(b.zip) where id = a.id and coalesce(zip, '') = '' and public.zip5(b.zip) is not null;
+  update inquiries set zip = public.zip5(a.zip) where id = b.id and coalesce(zip, '') = '' and public.zip5(a.zip) is not null;
+  update inquiries set phone = b.phone where id = a.id and coalesce(phone, '') = '' and coalesce(b.phone, '') <> '';
+  update inquiries set phone = a.phone where id = b.id and coalesce(phone, '') = '' and coalesce(a.phone, '') <> '';
+
+  -- a profile started from one closes out the other
+  if a.status = 'Moved' and a.applicant_id is not null and b.status <> 'Moved' then v_app := a.applicant_id;
+  elsif b.status = 'Moved' and b.applicant_id is not null and a.status <> 'Moved' then v_app := b.applicant_id; end if;
+  if v_app is not null then
+    select name into v_app_name from applicants where id = v_app;
+    update inquiries set status = 'Moved', applicant_id = v_app, moved_at = now(), moved_by_name = v_app_name, moved_via = 'merge'
+     where id in (a.id, b.id) and status <> 'Moved';
+  end if;
+
+  perform set_config('app.merge_sync', '', true);
+end $$;
+
+-- A change on a merged entry carries over to its partners
+create or replace function public.inquiries_merged_sync()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare p uuid;
+begin
+  if coalesce(current_setting('app.merge_sync', true), '') = '1' then return null; end if;
+  if new.merged_into is null and not exists (select 1 from inquiries where merged_into = new.id) then return null; end if;
+  if old.invite_sent_at is not null and new.invite_sent_at is null then   -- unchecked: clear it on the partners too
+    perform set_config('app.merge_sync', '1', true);
+    update inquiries set invite_sent_at = null, invite_sent_by_name = null
+     where (id = new.merged_into or merged_into = new.id or (new.merged_into is not null and merged_into = new.merged_into and id <> new.id)) and invite_sent_at is not null;
+    perform set_config('app.merge_sync', '', true);
+    return null;
+  end if;
+  if old.status = 'Moved' and new.status = 'Open' and coalesce(old.moved_via, '') <> 'merge' then   -- Undo: reopen what followed it
+    perform set_config('app.merge_sync', '1', true);
+    update inquiries set status = 'Open', applicant_id = null, moved_at = null, moved_by_name = null, moved_via = null
+     where (id = new.merged_into or merged_into = new.id or (new.merged_into is not null and merged_into = new.merged_into and id <> new.id))
+       and moved_via = 'merge' and applicant_id = old.applicant_id;
+    perform set_config('app.merge_sync', '', true);
+    return null;
+  end if;
+  for p in select id from inquiries where id = new.merged_into or merged_into = new.id loop
+    perform public.sync_merged_pair(new.id, p);
+  end loop;
+  return null;
+end $$;
+drop trigger if exists inquiries_merged_sync on inquiries;
+create trigger inquiries_merged_sync after update of invite_sent_at, gih_levels, zip, phone, status on inquiries
+  for each row execute procedure public.inquiries_merged_sync();
+
+-- Merge two entries (either order; the main record is chosen here)
+create or replace function public.merge_inquiries(p_a uuid, p_b uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare a inquiries; b inquiries; m inquiries; o inquiries; v_name text; v_email boolean := false; c uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into a from inquiries where id = p_a;
+  select * into b from inquiries where id = p_b;
+  if a.id is null or b.id is null then raise exception 'Entry not found'; end if;
+  if a.merged_into is not null then select * into a from inquiries where id = a.merged_into; end if;   -- work with the main records
+  if b.merged_into is not null then select * into b from inquiries where id = b.merged_into; end if;
+  if a.id = b.id then return jsonb_build_object('merged', true, 'already', true); end if;
+  -- main record: Inquiries, then Referrals, then Level 3 Data; the older one on a tie
+  if array_position(array['direct','referral','website'], coalesce(b.source, 'direct')) < array_position(array['direct','referral','website'], coalesce(a.source, 'direct'))
+     or (coalesce(b.source, 'direct') = coalesce(a.source, 'direct') and b.created_at < a.created_at)
+    then m := b; o := a; else m := a; o := b; end if;
+  select full_name into v_name from profiles where id = auth.uid();
+  update inquiries set merged_into = m.id, merged_at = now(), merged_by_name = v_name where id = o.id;
+  update inquiries set merged_into = m.id where merged_into = o.id;   -- anything merged into the other follows it
+  -- a blank email takes the other's, so they're also the same person by email everywhere
+  if coalesce(m.email, '') = '' and coalesce(o.email, '') <> '' then update inquiries set email = o.email where id = m.id; v_email := true;
+  elsif coalesce(o.email, '') = '' and coalesce(m.email, '') <> '' then update inquiries set email = m.email where id = o.id; v_email := true; end if;
+  for c in select id from inquiries where merged_into = m.id loop perform public.sync_merged_pair(m.id, c); end loop;
+  return jsonb_build_object('merged', true, 'main', m.id, 'email_filled', v_email);
+end $$;
+
+-- Unmerge: only the link goes (and anything the merge itself moved to profiles reopens)
+create or replace function public.unmerge_inquiry(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r inquiries;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into r from inquiries where id = p_id;
+  if r.id is null or r.merged_into is null then return jsonb_build_object('unmerged', false); end if;
+  perform set_config('app.merge_sync', '1', true);
+  update inquiries set merged_into = null, merged_at = null, merged_by_name = null where id = r.id;
+  update inquiries set status = 'Open', applicant_id = null, moved_at = null, moved_by_name = null, moved_via = null
+   where id in (r.id, r.merged_into) and moved_via = 'merge';
+  perform set_config('app.merge_sync', '', true);
+  return jsonb_build_object('unmerged', true);
+end $$;
+
+-- Merged marks on Inquiries / Level 3 Data: same email, or merged by hand
+drop function if exists public.inquiry_email_siblings();
+create or replace function public.inquiry_email_siblings()
+returns table (inquiry_id uuid, sibling_id uuid, sibling_source text, sibling_name text, same_email boolean, merged_by_name text)
+language sql security definer stable set search_path = public as $$
+  with grp as (
+    select id, coalesce(merged_into, id) g from inquiries
+     where merged_into is not null or id in (select merged_into from inquiries where merged_into is not null)
+  ), pairs as (
+    select a.id x, b.id y from inquiries a join inquiries b on lower(a.email) = lower(b.email) and a.id <> b.id where coalesce(a.email, '') <> ''
+    union
+    select p.id, q.id from grp p join grp q on p.g = q.g and p.id <> q.id
+  )
+  select a.id, b.id, coalesce(b.source, 'direct'), b.name,
+         coalesce(a.email, '') <> '' and lower(a.email) = lower(coalesce(b.email, '')),
+         case when a.merged_into = b.id then a.merged_by_name when b.merged_into = a.id then b.merged_by_name end
+  from pairs join inquiries a on a.id = pairs.x join inquiries b on b.id = pairs.y
+  where auth.uid() is not null;
+$$;
+
+revoke execute on function public.sync_merged_pair(uuid, uuid) from anon, authenticated;
+revoke execute on function public.merge_inquiries(uuid, uuid) from anon;
+revoke execute on function public.unmerge_inquiry(uuid) from anon;
+revoke execute on function public.inquiry_email_siblings() from anon;
+notify pgrst, 'reload schema';

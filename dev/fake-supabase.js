@@ -108,7 +108,22 @@ function rpc(name, a) {
     if (!i.email && g.email) i.email = g.email; if (!i.zip && g.zip) i.zip = g.zip;
     save(d); return { data: r, error: null };
   }
-  if (name === "inquiry_email_siblings") { const out = []; const inq = d.inquiries || []; for (const a2 of inq) for (const b2 of inq) if (a2.id !== b2.id && a2.email && String(a2.email).toLowerCase() === String(b2.email || "").toLowerCase()) out.push({ inquiry_id: a2.id, sibling_id: b2.id, sibling_source: b2.source || "direct", sibling_name: b2.name }); return { data: out, error: null }; }
+  if (name === "inquiry_email_siblings") { const out = []; const inq = d.inquiries || []; const lo = (x) => String(x || "").toLowerCase(); for (const a2 of inq) for (const b2 of inq) { if (a2.id === b2.id) continue; const se = !!a2.email && lo(a2.email) === lo(b2.email), hand = (a2.merged_into || a2.id) === (b2.merged_into || b2.id); if (se || hand) out.push({ inquiry_id: a2.id, sibling_id: b2.id, sibling_source: b2.source || "direct", sibling_name: b2.name, same_email: se, merged_by_name: a2.merged_into === b2.id ? a2.merged_by_name : b2.merged_into === a2.id ? b2.merged_by_name : null }); } return { data: out, error: null }; }
+  // MERGE TWO ENTRIES BY HAND (the real one also keeps GIH 3, invite, ZIP, phone and moved status in step)
+  if (name === "merge_inquiries") {
+    const inq = d.inquiries || [], get = (id) => inq.find((x) => x.id === id);
+    let a2 = get(a.p_a), b2 = get(a.p_b); if (a2.merged_into) a2 = get(a2.merged_into); if (b2.merged_into) b2 = get(b2.merged_into);
+    if (a2.id === b2.id) return { data: { merged: true, already: true }, error: null };
+    const rank = (x) => ["direct", "referral", "website"].indexOf(x.source || "direct");
+    const [m, o] = rank(b2) < rank(a2) || (rank(b2) === rank(a2) && b2.created_at < a2.created_at) ? [b2, a2] : [a2, b2];
+    Object.assign(o, { merged_into: m.id, merged_at: new Date().toISOString(), merged_by_name: USERS[U].full_name });
+    inq.forEach((x) => { if (x.merged_into === o.id) x.merged_into = m.id; });
+    let filled = false; if (!m.email && o.email) { m.email = o.email; filled = true; } else if (!o.email && m.email) { o.email = m.email; filled = true; }
+    const l3 = (x) => (x.gih_levels || []).includes(3); if (l3(m) !== l3(o)) [m, o].forEach((x) => { if (!l3(x)) x.gih_levels = [...(x.gih_levels || []), 3]; });
+    for (const [x, y] of [[m, o], [o, m]]) { if (!x.zip && y.zip) x.zip = y.zip; if (!x.phone && y.phone) x.phone = y.phone; if (!x.invite_sent_at && y.invite_sent_at) Object.assign(x, { invite_sent_at: y.invite_sent_at, invite_sent_by_name: y.invite_sent_by_name }); }
+    save(d); return { data: { merged: true, main: m.id, email_filled: filled }, error: null };
+  }
+  if (name === "unmerge_inquiry") { const r = (d.inquiries || []).find((x) => x.id === a.p_id); if (r) Object.assign(r, { merged_into: null, merged_at: null, merged_by_name: null }); save(d); return { data: { unmerged: !!r }, error: null }; }
   // Pipeline GIH levels: seed d.pipeline_gih = [{ email, levels }] (the real one reads the Sales Dashboard buyer list)
   // participating dealers (Concierge CRM Meisters with a dealership and ZIP)
   if (name === "dealer_locations") { const seen = new Set(); return { data: (d.meisters || []).filter((m) => !m.deleted_at && !m.departed_at && m.dealership && m.zip).filter((m) => { const k = m.dealership.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).map((m) => ({ dealership: m.dealership.trim(), city: m.city || "", state: m.state || "", zip: String(m.zip) })), error: null }; }
