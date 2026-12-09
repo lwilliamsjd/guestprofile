@@ -1,6 +1,6 @@
 import {
   signIn, signOut, getSession, onAuthChange, getCurrentProfile, setDisplayName, setJobTitle, changePassword,
-  listApplicants, getApplicant, getApplicantPhoto, saveApplicantPhoto, removeApplicantPhoto, createApplicant, updateApplicant, trashApplicant,
+  listApplicants, getApplicant, getApplicantPhoto, applicantInquiryTags, saveApplicantPhoto, removeApplicantPhoto, createApplicant, updateApplicant, trashApplicant,
   listTrash, restoreApplicant, deleteApplicantForever, subscribeApplicants,
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612081719";
+} from "./api.js?v=202612091927";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612081719";
-import { SUPABASE_URL } from "./config.js?v=202612081719";
-import { supabase } from "./supabase-client.js?v=202612081719";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612081719";
+} from "./outputs.js?v=202612091927";
+import { SUPABASE_URL } from "./config.js?v=202612091927";
+import { supabase } from "./supabase-client.js?v=202612091927";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091927";
 
 const app = document.getElementById("app");
 
@@ -141,15 +141,15 @@ const FIELD_LABELS = {
   persona_left: "Banner Phrase (left)", persona_center: "Banner Phrase (center)", persona_right: "Banner Phrase (right)", code_phrase: "Banner Center Option", launch_edition: "Launch Edition",
   years_on_track: "Years on Track", track_days: "Track Days", race_series: "Racing Series", driver_style: "Raw Numbers vs Experience", driver_style_note: "Driver Style Note",
   lfa_status: "LFA Experience", lfa_note: "LFA Note", toyota_history: "Toyota / Lexus History", past_cars: "Significant Past Cars",
-  usage_split: "Intended Usage", usage_note: "Intended Usage Note", target_quarter: "Target Quarter", timing_flex: "Timing Flexibility", timing_note: "Timing Note",
+  usage_split: "Intended Usage", usage_note: "Intended Usage Note", target_quarter: "Target Quarter", timing_flex: "Timing Flexibility", timing_note: "Timing Note", delivery_interest: "Delivery Interest",
   spec_tags: "Spec Considerations", cross_shop: "Cross Shopping", concierge_rec: "Concierge Recommendation", assessment: "Concierge Assessment", strengths: "Strengths", concerns: "Flags", hpde_level: "HPDE Level", hpde_experience: "HPDE Experience", race_level: "Race Level", race_experience: "Race Experience",
-  key_events: "Key Events", what_drives_you: "What Drives You", garage: "Current Garage",
+  key_events: "Key Events", garage: "Current Garage",
   previous_toyota_lexus: "Previous Toyota / Lexus", has_flips: "Recent Flips", recent_flips: "Recent Flips Detail", timing: "Timing",
   gt_usage: "Planned GR GT Use", spec_consideration: "Spec Consideration (older notes)", intended_use: "Why the GR GT",
   interviewed_by: "Interviewed By", interview_date: "Interview Date", status: "Status", allocation: "Leadership Decision",
   call_notes: "Call Notes", needs_followup: "Needs Follow Up", followup_note: "Follow Up Note",
 };
-const LONG_FIELDS = ["call_notes", "followup_note", "summary", "bio_short", "hpde_experience", "race_experience", "key_events", "what_drives_you", "previous_toyota_lexus", "recent_flips", "spec_consideration", "intended_use", "social_media", "tmna_relationship",
+const LONG_FIELDS = ["call_notes", "followup_note", "summary", "bio_short", "hpde_experience", "race_experience", "key_events", "previous_toyota_lexus", "recent_flips", "spec_consideration", "intended_use", "social_media", "tmna_relationship",
   "clubs", "driver_style_note", "lfa_note", "usage_note", "timing_note", "assessment", "strengths", "concerns"];
 const JSON_FIELDS = ["socials", "race_series", "toyota_history", "past_cars", "usage_split", "spec_tags", "cross_shop"];
 function fmtVal(k, v) {
@@ -158,7 +158,7 @@ function fmtVal(k, v) {
   if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "(blank)";
   if (k === "gt_usage") return v.join(", ");
   if (k === "garage") return v.map((g) => g.vehicle).join("; ");
-  if (k === "race_series") return v.join(", ");
+  if (k === "race_series" || k === "delivery_interest") return v.join(", ");
   return String(v);
 }
 function diffFields(before, after) {
@@ -191,13 +191,15 @@ const SECTIONS = [
 
 const TEXT_FIELDS = [
   "name", "age_range", "city", "state", "preferred_dealer", "social_media", "tmna_relationship", "clubs", "summary",
-  "hpde_experience", "race_experience", "key_events", "what_drives_you", "driver_style_note",
+  "hpde_experience", "race_experience", "key_events", "driver_style_note",
   "lfa_status", "lfa_note", "previous_toyota_lexus", "recent_flips", "timing", "spec_consideration", "intended_use",
   "usage_note", "target_quarter", "timing_flex", "timing_note", "concierge_rec", "assessment", "strengths", "concerns",
   "interviewed_by", "interview_date", "status", "hpde_level", "race_level", "allocation",
   "call_notes", "followup_note", "bio_short", "persona_left", "persona_center", "persona_right",
 ];
 const NUM_FIELDS = ["years_on_track", "track_days", "driver_style"];
+// Delivery Interest on the profile (Logan, Dec 2026); shown on page 1 of the Buyer Profile PDF
+const DELIVERY_INTEREST = ["Japan/Fuji Experience", "Track Experience", "GREC", "Custom Delivery"];
 const BOOL_FIELDS = ["vip", "me_list", "needs_followup", "code_phrase", "launch_edition"];
 
 const blankCar = () => ({ year: "", make: "", model: "", vehicle: "", usage: [], miles: "", acquired: "", use_note: "" });
@@ -208,7 +210,7 @@ function blankApplicant() {
     interviewed_by: currentProfile?.full_name || "",
     name: "", age_range: "", city: "", state: "", preferred_dealer: "", social_media: "", tmna_relationship: "", clubs: "", vip: false, me_list: false,
     summary: "", socials: [{ platform: "Instagram", handle: "", note: "", followers: "" }],
-    hpde_experience: "", race_experience: "", key_events: "", what_drives_you: "",
+    hpde_experience: "", race_experience: "", key_events: "", delivery_interest: [],
     years_on_track: "", track_days: "", race_series: [], driver_style: null, driver_style_note: "",
     garage: [blankCar()], lfa_owner: false, lfa_status: "", lfa_note: "", previous_toyota_lexus: "", recent_flips: "",
     toyota_history: [], past_cars: [],
@@ -630,7 +632,7 @@ function appendApplicantSheets(wb, rows) {
     "Profile ID": profileId(r), Name: r.name, Status: r.status, "Age Range": r.age_range, City: r.city, State: r.state, "Preferred Dealer": r.preferred_dealer,
     VIP: r.vip ? "Yes" : "No", "ME List": r.me_list ? "Yes" : "No", "LFA Experience": lfaStatusOf(r), "LFA Note": r.lfa_note,
     "Social Media": rowsOf(r.socials, "handle").map((x) => `${x.platform || ""} ${x.handle}${Number(x.followers) ? ` (${fmtK(x.followers)})` : ""}`.trim()).join("; ") || r.social_media,
-    "TMNA Relationships": linesOf(r.tmna_relationship).join("; "), "Clubs": linesOf(r.clubs).join("; "), Bio: r.summary, "What Drives Them": r.what_drives_you,
+    "TMNA Relationships": linesOf(r.tmna_relationship).join("; "), "Clubs": linesOf(r.clubs).join("; "), Bio: r.summary,
     "HPDE Level": r.hpde_level, "HPDE Details": r.hpde_experience, "Race Level": r.race_level, "Racing Series": (r.race_series || []).join(", "), "Race Details": r.race_experience,
     "Years on Track": r.years_on_track ?? null, "Track Days": r.track_days ?? null, "Key Events": linesOf(r.key_events).join("; "),
     "Driver Style (0 numbers, 100 experience)": r.driver_style ?? null, "Driver Style Note": r.driver_style_note,
@@ -638,7 +640,7 @@ function appendApplicantSheets(wb, rows) {
     "Toyota/Lexus History": hist(r.toyota_history) || r.previous_toyota_lexus, "Significant Past Cars": hist(r.past_cars),
     "Recent Flips": r.has_flips === true ? "Yes" : r.has_flips === false ? "No" : "", "Flip Details": r.recent_flips,
     "Why the GR GT": r.intended_use, ...Object.fromEntries(USAGE_SPLIT.map(([k, l]) => [`${l} %`, u[k] ?? null])), "Usage Note": r.usage_note,
-    "Target Quarter": r.target_quarter, "Timing Flexibility": r.timing_flex, "Timing Note": r.timing_note, "Timing (older answer)": r.timing,
+    "Target Quarter": r.target_quarter, "Timing Flexibility": r.timing_flex, "Timing Note": r.timing_note, "Delivery Interest": (r.delivery_interest || []).join("; "), "Timing (older answer)": r.timing,
     "Spec Considerations": r.launch_edition ? "Launch Edition (spec locked)" : specText(r) || r.spec_consideration,
     "Cross Shopping": rowsOf(r.cross_shop, "model").map((c) => `${c.model}${c.status ? ` (${c.status})` : ""}`).join("; "),
     "Concierge Rec": r.concierge_rec, "Assessment": r.assessment, Strengths: linesOf(r.strengths).join("; "), Flags: linesOf(r.concerns).join("; "),
@@ -687,7 +689,7 @@ async function renderEditor(route, seq) {
       g.year = p.year; g.model = p.model; g.make = g.make || p.make;
     }
   });
-  ["socials", "race_series", "toyota_history", "past_cars", "spec_tags", "cross_shop"].forEach((k) => { if (!Array.isArray(a[k])) a[k] = []; });
+  ["socials", "race_series", "toyota_history", "past_cars", "spec_tags", "cross_shop", "delivery_interest"].forEach((k) => { if (!Array.isArray(a[k])) a[k] = []; });
   if (!a.socials.length) a.socials.push({ platform: "Instagram", handle: "", note: "", followers: "" });
   if (!a.allocation) a.allocation = "Pending";
   if (!a.lfa_status && a.lfa_owner) a.lfa_status = "Owned";
@@ -881,9 +883,8 @@ async function renderEditor(route, seq) {
             ${field("city", "City", { ph: "City only, no street address" })}
             ${field("state", "State", { type: "select", options: US_STATES })}
             ${field("preferred_dealer", "Preferred Dealer", { ph: "Start typing to pick an existing dealer", list: "dealer-list" })}
-            <div class="form-field"><label>&nbsp;</label><div class="toggle-pair">${toggle("vip", "VIP", "Shows as a VIP badge on the PDF")}${toggle("me_list", "ME List", "Lexus marketing list. Not on the PDF", "tc-me")}</div></div>
+            <div class="form-field"><label>&nbsp;</label><div class="toggle-pair">${toggle("vip", "VIP", "Shows as a VIP badge on the PDF")}${toggle("me_list", "ME List", "Lexus marketing list. Shows as a tag on the PDF", "tc-me")}</div></div>
             ${field("summary", "Bio", { type: "textarea", rows: 9, span: true, ph: "Who they are, how they got into driving, their relationship with Toyota and Lexus. Leave a blank line between paragraphs.", after: `<div class="field-foot" id="bio-count">${bioCount()}</div>` })}
-            ${field("what_drives_you", "What Drives You", { type: "textarea", rows: 2, span: true, hint: "(in their words; quoted at the top of the PDF)" })}
           </div>
         </section>
 
@@ -943,6 +944,8 @@ async function renderEditor(route, seq) {
             ${field("target_quarter", "Target Delivery Quarter", { type: "select", options: ["ASAP", ...quarterOptions()] })}
             ${field("timing_flex", "Flexibility", { type: "select", options: TIMING_FLEX })}
             ${field("timing_note", "Timing Note", { type: "textarea", rows: 2, span: true, ph: "Wants delivery before the summer track season…", hint: a.timing ? `(earlier answer: ${escapeHtml(a.timing)})` : "" })}
+            <div class="form-field span-2"><label>Delivery Interest <span class="hint">(check every option they're interested in)</span></label>
+              <div class="spec-pills">${DELIVERY_INTEREST.map((d) => { const on = (a.delivery_interest || []).includes(d); return `<label class="spec-opt ${on ? "on" : ""}"><input type="checkbox" data-dlv="${escapeHtml(d)}" ${on ? "checked" : ""}><span class="spec-box">${I.check}</span>${escapeHtml(d)}</label>`; }).join("")}</div></div>
             <div class="form-field span-2"><label>Spec Considerations <span class="hint">(check everything they're considering)</span></label>
               <div class="le-toggle">${toggle("launch_edition", "Launch Edition", "Limited run, spec locked. The PDF shows Launch Edition instead of the options below")}</div>
               <div id="spec-wrap" class="${a.launch_edition ? "spec-locked" : ""}">${specBlock()}<div class="spec-locked-note">Launch Edition is spec locked, so these options don't apply. Anything checked is kept in case the toggle is turned off.</div></div></div>
@@ -1122,6 +1125,13 @@ async function renderEditor(route, seq) {
   });
   // picking from the suggestion list, or leaving the box, adds what was typed
   main.addEventListener("change", (e) => {
+    const dl = e.target.closest("[data-dlv]"); if (!dl) return;
+    const cur = a.delivery_interest || [];
+    a.delivery_interest = DELIVERY_INTEREST.filter((d) => (d === dl.dataset.dlv ? dl.checked : cur.includes(d)));
+    dl.closest(".spec-opt").classList.toggle("on", dl.checked);
+    markDirty();
+  });
+  main.addEventListener("change", (e) => {
     const sp = e.target.closest("[data-spec]"); if (!sp) return;
     const l = sp.dataset.spec, at = a.spec_tags.findIndex((t) => t.label === l);
     if (sp.checked && at < 0) a.spec_tags.push({ label: l, priority: false });
@@ -1284,6 +1294,9 @@ async function renderEditor(route, seq) {
     payload.past_cars = trimRows(a.past_cars, "model", ["year", "model", "held", "note"]);
     payload.cross_shop = trimRows(a.cross_shop, "model", ["model", "status", "note"]);
     payload.race_series = (a.race_series || []).filter(Boolean);
+    // Delivery Interest needs the DELIVERY INTEREST SQL; until it has run, leave it out unless someone ticks one
+    payload.delivery_interest = DELIVERY_INTEREST.filter((d) => (a.delivery_interest || []).includes(d));
+    if (!(record && "delivery_interest" in record) && !payload.delivery_interest.length) delete payload.delivery_interest;
     payload.spec_tags = (a.spec_tags || []).filter((t) => t && t.label).map((t) => ({ label: t.label, priority: !!t.priority }));
     const sp = a.usage_split || {};
     payload.usage_split = USAGE_SPLIT.some(([k]) => Number(sp[k])) ? Object.fromEntries(USAGE_SPLIT.map(([k]) => [k, Number(sp[k]) || 0])) : null;
@@ -1548,7 +1561,8 @@ async function renderOutputs(route, seq) {
   main.classList.add("wide");
   let a, team;
   let outputsPhoto = null; // { url, uploaded_by_name, uploaded_at }: saved with the profile
-  try { [a, team, outputsPhoto] = await Promise.all([getApplicant(route.id), listTeam(), getApplicantPhoto(route.id)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
+  let linkedInqs = [];
+  try { [a, team, outputsPhoto, linkedInqs] = await Promise.all([getApplicant(route.id), listTeam(), getApplicantPhoto(route.id), applicantInquiryTags(route.id)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
   if (seq !== renderSeq) return;
   let mode = store.get("gtap-textmode") || "full";
   const preparer = () => {
@@ -1626,6 +1640,16 @@ async function renderOutputs(route, seq) {
     box.innerHTML = (over.length ? `<div class="banner"><span><b>Some text is cut off on the PDF:</b> ${over.map(escapeHtml).join(", ")}. Shorten ${over.length === 1 ? "it" : "them"} on the interview form to fit the two pages.</span></div>` : "")
       + (noBanner ? `<div class="banner"><span><b>The black banner on page 1 is empty.</b> Add the three banner phrases in the Concierge Assessment section of the form.</span></div>` : "");
   }
+  // the Inquiries page tags except VIP (VIP is already a badge in the PDF's top bar)
+  function pdfTags() {
+    const qs = linkedInqs || [];
+    return [
+      ["ME List", !!a.me_list || qs.some((q) => q.me_list)],
+      ["LFA Owner", lfaStatusOf(a) === "Owned" || qs.some((q) => q.lfa_owner)],
+      ["AG Approved", qs.some((q) => q.vip && q.ag_approved)],
+      ["Do Not Contact", qs.some((q) => q.vip && q.do_not_contact)],
+    ].filter(([, on]) => on).map(([t]) => t);
+  }
   function drawPdf() {
     frame.onload = () => {
       const doc = frame.contentDocument;
@@ -1634,7 +1658,7 @@ async function renderOutputs(route, seq) {
       (doc.fonts ? doc.fonts.ready : Promise.resolve()).then(done);
       doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", done));
     };
-    frame.srcdoc = buildPersonaHtml(a, { photo: outputsPhoto && outputsPhoto.url, preparer: preparer() });
+    frame.srcdoc = buildPersonaHtml(a, { photo: outputsPhoto && outputsPhoto.url, preparer: preparer(), tags: pdfTags() });
   }
   drawPdf();
   const onResize = () => fitPreview();
@@ -1745,7 +1769,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612081719"), import("./pipelinemap.js?v=202612081719")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091927"), import("./pipelinemap.js?v=202612091927")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2840,7 +2864,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081719");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091927");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3286,7 +3310,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612081719");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091927");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3389,7 +3413,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612081719"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091927"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3461,7 +3485,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612081719");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091927");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

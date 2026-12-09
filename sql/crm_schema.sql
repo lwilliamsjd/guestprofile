@@ -2436,3 +2436,14 @@ end $$;
 revoke execute on function public.dashboard_check_dropoffs() from anon;
 analyze dashboard_records;
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- DELIVERY INTEREST (Dec 2026, Logan)
+-- Applicant profiles: which delivery options the guest is interested in
+-- (Japan/Fuji Experience, Track Experience, GREC, Custom Delivery).
+-- Shown on the form (Buyer Profile section) and on page 1 of the Buyer Profile PDF.
+-- The old What Drives You column stays in the table but is no longer used.
+-- Safe to run twice.
+-- =====================================================================
+alter table applicants add column if not exists delivery_interest text[] not null default '{}';
+notify pgrst, 'reload schema';

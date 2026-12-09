@@ -1,4 +1,4 @@
-import { GRGT_LOGO } from "./logo.js?v=202612081719";
+import { GRGT_LOGO } from "./logo.js?v=202612091927";
 // Outputs for an applicant:
 //  1) a plain text summary to paste into the other internal tool
 //  2) the two page Buyer Profile PDF (built as HTML, printed to PDF)
@@ -195,7 +195,6 @@ function fullText(a) {
   out.push(line("Track and Driving Clubs", linesOf(a.clubs).join("; ")));
 
   if (has(a.summary)) out.push("", "BIO", clean(a.summary));
-  if (has(a.what_drives_you)) out.push("", "WHAT DRIVES THEM", `"${flat(a.what_drives_you)}"`);
 
   const ms = [
     line("HPDE Level", a.hpde_level),
@@ -238,6 +237,7 @@ function fullText(a) {
     line("Why the GR GT", a.intended_use),
     line("Intended Usage", [usageText(a), clean(a.usage_note)].filter(Boolean).join(". ")),
     line("Timing", [timingText(a), clean(a.timing_note)].filter(Boolean).join(". ")),
+    line("Delivery Interest", (a.delivery_interest || []).join(", ")),
     line("Spec Considerations", a.launch_edition ? "Launch Edition (spec locked)" : specText(a) || a.spec_consideration),
     line("Cross Shopping", crossText(a)),
   ].filter(Boolean);
@@ -367,6 +367,8 @@ export function shortBio(a) {
   return out.length > SHORT_BIO_FITS + 40 ? out.slice(0, SHORT_BIO_FITS).replace(/\s+\S*$/, "") + "…" : out;
 }
 
+// Delivery Interest options, in the order the form shows them
+const PDF_DELIVERY = ["Japan/Fuji Experience", "Track Experience", "GREC", "Custom Delivery"];
 export function buildPersonaHtml(a, opts = {}) {
   const e = escapeHtml;
   const id = profileId(a);
@@ -507,7 +509,10 @@ export function buildPersonaHtml(a, opts = {}) {
           <div><label>LFA</label><b>${e(lfa) || "—"}</b></div>
         </div>
       </div>
-      <div>${has(a.what_drives_you) ? `<div class="quote"><label>WHAT DRIVES YOU</label><div class="fit" data-fit="What Drives You quote">“${e(a.what_drives_you)}”</div></div>` : ""}<h3>TMC / TMNA RELATIONSHIPS</h3><div class="fit" data-fit="TMNA relationships">${bullets(linesOf(a.tmna_relationship))}</div></div>
+      <div><h3>DELIVERY INTEREST</h3>
+        <div class="dlv">${PDF_DELIVERY.map((d) => { const on = (a.delivery_interest || []).includes(d); return `<div class="${on ? "on" : ""}"><i>${on ? "✓" : ""}</i><b>${e(d).toUpperCase()}</b></div>`; }).join("")}</div>
+        ${(a.delivery_interest || []).length ? "" : `<div class="none dlv-none">Not discussed yet</div>`}
+      </div>
     </div>
     <div class="watermark">GR GT</div>
     ${footer(1)}
@@ -601,9 +606,10 @@ export function buildPersonaHtml(a, opts = {}) {
         </div>
       </div>
       <div class="decision">
-        <h3>LEADERSHIP DECISION</h3>
-        <div class="boxes">${DECISIONS.map((d) => `<span><i class="${a.allocation === d ? "x" : ""}">${a.allocation === d ? "✓" : ""}</i>${d.toUpperCase()}</span>`).join("")}</div>
-        <div class="sign"><span>REVIEWER NAME</span><span>DATE</span><span>SIGNATURE</span><span>ALLOCATION REF.</span></div>
+        <h3>TMC / TMNA RELATIONSHIPS</h3>
+        <div class="fit tmna" data-fit="TMNA relationships">${bullets(linesOf(a.tmna_relationship))}</div>
+        <h3 class="tags-h">TAGS</h3>
+        <div class="ptags">${(opts.tags || []).length ? opts.tags.map((t) => `<span class="ptag ${t === "Do Not Contact" ? "dnc" : t === "ME List" ? "me" : ""}">${e(t).toUpperCase()}</span>`).join("") : `<div class="none light">No tags</div>`}</div>
       </div>
     </div>
     ${footer(2)}
@@ -860,6 +866,19 @@ ul { margin: 0; padding: 0; list-style: none; }
 .boxes span { display: flex; align-items: center; gap: 7px; font: 700 13px "Barlow Condensed"; letter-spacing: .1em; }
 .boxes i { width: 17px; height: 17px; border: 1.5px solid #111; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; }
 .boxes i.x { background: #111; color: #fff; }
+.decision .tmna { max-height: 78px; }
+.decision .tags-h { margin-top: 12px; }
+.ptags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ptag { font: 700 10px/1 "Barlow Condensed"; letter-spacing: .12em; padding: 5px 9px; border: 1.5px solid #111; color: #111; }
+.ptag.me { background: #111; color: #fff; }
+.ptag.dnc { border-color: #eb0a1e; color: #eb0a1e; }
+.dlv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.dlv div { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: #f6f6f8; border-left: 3px solid #d6d6db; color: #9a9aa2; }
+.dlv div.on { border-left-color: #eb0a1e; color: #111; }
+.dlv i { width: 15px; height: 15px; border: 1.5px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; flex-shrink: 0; }
+.dlv div.on i { background: #eb0a1e; border-color: #eb0a1e; color: #fff; }
+.dlv b { font: 700 12.5px/1.1 "Barlow Condensed"; letter-spacing: .08em; }
+.dlv-none { margin-top: 8px; }
 .sign { display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px 22px; }
 .sign span { border-bottom: 1px solid #111; padding-top: 22px; font: 600 8px "Barlow Condensed"; letter-spacing: .14em; color: #5c5c64; }
 
