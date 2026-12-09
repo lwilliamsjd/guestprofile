@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612091630";
+} from "./api.js?v=202612091636";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612091630";
-import { SUPABASE_URL } from "./config.js?v=202612091630";
-import { supabase } from "./supabase-client.js?v=202612091630";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091630";
+} from "./outputs.js?v=202612091636";
+import { SUPABASE_URL } from "./config.js?v=202612091636";
+import { supabase } from "./supabase-client.js?v=202612091636";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091636";
 
 const app = document.getElementById("app");
 
@@ -480,14 +480,17 @@ function renderLogin() {
 const listState = Object.assign({ q: "", status: "", dealer: "", flag: "", alloc: "", rec: "", sort: "updated_at", dir: "desc" }, store.get("gtap-list") || {});
 
 // Concierge Assessment (concierge_rec) as a colored dot on the Applicants list; same colors as the Pipeline
+// what the Concierge Recommendation choices are called on screen (the stored values don't change)
+const REC_LABELS = { Approve: "Recommended (Green)", Waitlist: "Waitlist (Yellow)", Decline: "Decline (Red)" };
+const REC_WORD = { Approve: "Recommended" };
 const REC_DOTS = [
-  { key: "Approve", label: "Green (Approve)", color: "#1f9d55" },
+  { key: "Approve", label: "Green (Recommended)", color: "#1f9d55" }, // stored as "Approve", shown as Recommended (Rob, Dec 2026)
   { key: "Waitlist", label: "Yellow (Waitlist)", color: "#d4a20b" },
   { key: "Decline", label: "Red (Decline)", color: "#d42a3f" },
 ];
 function recDot(r) {
   const d = REC_DOTS.find((x) => x.key === r.concierge_rec);
-  return d ? `<i class="rec-dot" style="background:${d.color}" title="Concierge Assessment: ${d.key}"></i>` : "";
+  return d ? `<i class="rec-dot" style="background:${d.color}" title="Concierge Assessment: ${d.label}"></i>` : "";
 }
 
 async function renderList(seq) {
@@ -651,7 +654,7 @@ function appendApplicantSheets(wb, rows) {
     "Target Quarter": r.target_quarter, "Timing Flexibility": r.timing_flex, "Timing Note": r.timing_note, "Delivery Interest": (r.delivery_interest || []).join("; "), "Timing (older answer)": r.timing,
     "Spec Considerations": r.launch_edition ? "Launch Edition (spec locked)" : specText(r) || r.spec_consideration,
     "Cross Shopping": rowsOf(r.cross_shop, "model").map((c) => `${c.model}${c.status ? ` (${c.status})` : ""}`).join("; "),
-    "Concierge Rec": r.concierge_rec, "Assessment": r.assessment, Strengths: linesOf(r.strengths).join("; "), Flags: linesOf(r.concerns).join("; "),
+    "Concierge Rec": REC_WORD[r.concierge_rec] || r.concierge_rec, "Assessment": r.assessment, Strengths: linesOf(r.strengths).join("; "), Flags: linesOf(r.concerns).join("; "),
     "Leadership Decision": r.allocation || "Pending", "Needs Follow Up": r.needs_followup ? "Yes" : "No", "Follow Up Note": r.followup_note,
     "Call Notes": r.call_notes, "Interviewed By": r.interviewed_by, "Interview Date": r.interview_date ? new Date(r.interview_date + "T12:00:00") : null,
     "Last Updated": r.updated_at ? new Date(r.updated_at) : null,
@@ -711,7 +714,7 @@ async function renderEditor(route, seq) {
     if (opts.type === "textarea") input = `<textarea data-f="${key}" rows="${opts.rows || 3}" placeholder="${opts.ph || ""}">${escapeHtml(v)}</textarea>`;
     else if (opts.type === "select") {
       const optsList = v && !opts.options.includes(v) ? [...opts.options, v] : opts.options;
-      input = `<select data-f="${key}">${opts.noBlank ? "" : `<option value=""></option>`}${optsList.map((o) => `<option ${o === v ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`;
+      input = `<select data-f="${key}">${opts.noBlank ? "" : `<option value=""></option>`}${optsList.map((o) => `<option value="${escapeHtml(o)}" ${o === v ? "selected" : ""}>${escapeHtml(opts.labels?.[o] || o)}</option>`).join("")}</select>`;
     }
     else input = `<input type="${opts.type || "text"}" data-f="${key}" value="${escapeHtml(v)}" placeholder="${opts.ph || ""}" ${opts.list ? `list="${opts.list}"` : ""} ${opts.min != null ? `min="${opts.min}"` : ""} ${opts.step ? `step="${opts.step}"` : ""} ${opts.max ? `maxlength="${opts.max}"` : ""} autocomplete="off">`;
     return `<div class="form-field ${opts.span ? "span-2" : ""}"><label>${label}${hint}</label>${input}${opts.after || ""}</div>`;
@@ -966,7 +969,7 @@ async function renderEditor(route, seq) {
         <section class="form-section" id="sec-assess">
           <header><div><div class="sec-kicker">06</div><h2>${I.check}Concierge Assessment</h2></div></header>
           <div class="form-grid">
-            ${field("concierge_rec", "Concierge Recommendation", { type: "select", options: DECISIONS })}
+            ${field("concierge_rec", "Concierge Recommendation", { type: "select", options: DECISIONS, labels: REC_LABELS })}
             <div style="align-self:end">${toggle("future_gr_lead", "Future GR Lead", "Checkbox beside the assessment bar on the PDF")}</div>
             ${field("assessment", "Assessment", { type: "textarea", rows: 3, span: true, ph: "Two or three sentences for leadership on why they're a fit (or not).", after: `<div class="field-foot${(a.assessment || "").length > ASMT_FITS ? " over" : ""}" id="asmt-count">${asmtCount()}</div>` })}
             ${field("strengths", "Strengths", { type: "textarea", rows: 3, hint: "(one per line, shown with +)", ph: "Average hold of 4.9 yrs; no sale inside 3 yrs" })}
@@ -1778,7 +1781,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091630"), import("./pipelinemap.js?v=202612091630")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091636"), import("./pipelinemap.js?v=202612091636")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -1967,7 +1970,7 @@ async function renderAnalytics(seq) {
     const raceLevels = by((r) => r.race_level || "Not set", [...RACE_LEVELS, "Not set"]).filter((i) => i.label !== "Not set" || i.rows.length);
     const ALLOC_COLORS = { Pending: NEUTRAL, Approve: "#2a9d5c", Waitlist: "#b87a0e", Decline: "#a01c30", "Not set": NEUTRAL };
     const alloc = by((r) => r.allocation || "Pending", ALLOCATION_OPTIONS).map((it) => ({ ...it, color: ALLOC_COLORS[it.label] }));
-    const recs = by((r) => r.concierge_rec || "Not set", [...DECISIONS, "Not set"]).filter((i) => i.label !== "Not set" || i.rows.length).map((it) => ({ ...it, color: ALLOC_COLORS[it.label] }));
+    const recs = by((r) => r.concierge_rec || "Not set", [...DECISIONS, "Not set"]).filter((i) => i.label !== "Not set" || i.rows.length).map((it) => ({ ...it, color: ALLOC_COLORS[it.label], label: REC_WORD[it.label] || it.label }));
     // interviews per week, last 12 weeks
     const thisWeek = weekStart(new Date());
     const weeks = [];
@@ -2073,7 +2076,7 @@ async function renderAnalytics(seq) {
     // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
     main.querySelector("#an-print").addEventListener("click", async () => {
       let AR, KIT;
-      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612091630"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612091636"), import("../../crm/js/reportkit.js?v=202612092056")]); }
       catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
       const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
       const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
@@ -2097,7 +2100,7 @@ async function renderAnalytics(seq) {
       };
       const saved = store.get("gtap-analytics-pdf") || {};
       const opts = { orient: "landscape", who: true, driving: true, decisions: true, inquiries: true, ...saved, map: analyticsState.pm?.m || "all", by: currentProfile?.full_name || "" };
-      const mapChoices = [...PM.MAP_STAGES.map((s) => [s.key, s.label]), ["approved", "% Approved"]];
+      const mapChoices = [...PM.MAP_STAGES.map((s) => [s.key, s.label]), ["approved", PM.MAP_APPROVED.label]];
       KIT.openReport({
         opts,
         label: () => "Applicant Analytics",
@@ -2960,7 +2963,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091630");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091636");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3307,7 +3310,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091630");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091636");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3599,7 +3602,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091630");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091636");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3703,7 +3706,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091630"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091636"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3740,7 +3743,7 @@ async function renderPipeline(seq) {
         ${kpi("AG Approved", S.ag, null)}
         ${kpi("Dealer nominated", S.nominated, null)}
       </div>
-      <div class="pl-recs">${S.rec.map((x) => `<span><i class="rd" style="background:${x.color}"></i>${x.label}${x.key ? ` · ${x.key}` : ""} <b>${x.n}</b></span>`).join("")}<span class="muted">Applicant recommendation</span></div>
+      <div class="pl-recs">${S.rec.map((x) => `<span><i class="rd" style="background:${x.color}"></i>${x.label}${x.word ? ` · ${x.word}` : ""} <b>${x.n}</b></span>`).join("")}<span class="muted">Applicant recommendation</span></div>
       <div class="filters">
         <label class="search-box">${I.search}<input id="pl-q" placeholder="Search name, location, dealer, Toyota contact…" value="${escapeHtml(pipelineState.q)}"></label>
         <button class="chip ${pipelineState.vip ? "active" : ""}" id="pl-vip">${I.star}VIP only</button>
@@ -3775,7 +3778,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091630");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091636");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

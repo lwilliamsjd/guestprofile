@@ -7,14 +7,16 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612091630";
+import { GRGT_LOGO } from "./logo.js?v=202612091636";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
+// Concierge Recommendation (concierge_rec). The stored value for Green stays "Approve", but it is shown as
+// "Recommended": approval comes later (Meister nomination, then internal review). Rob, Dec 2026
 export const RECS = [
-  { key: "Approve", label: "Green", color: "#1f9d55" },
-  { key: "Waitlist", label: "Yellow", color: "#d4a20b" },
-  { key: "Decline", label: "Red", color: "#d42a3f" },
-  { key: "", label: "Not set", color: "#a1a1aa" },
+  { key: "Approve", label: "Green", word: "Recommended", color: "#1f9d55" },
+  { key: "Waitlist", label: "Yellow", word: "Waitlist", color: "#d4a20b" },
+  { key: "Decline", label: "Red", word: "Decline", color: "#d42a3f" },
+  { key: "", label: "Not set", word: "", color: "#a1a1aa" },
 ];
 export const STAGES = [
   { key: "app", title: "Applicants", sub: "Interviewed by the Concierge Team", color: "#18181b" },
@@ -221,7 +223,7 @@ export function buildPipelineReport(P, opts = {}) {
   const recTotal = Math.max(1, P.app.length);
   const take = [];
   take.push(`<b>${S.total} people</b> are in the pipeline: ${stageN.app} interviewed, ${stageN.inq} in direct contact and ${stageN.l3} with a Level 3 profile not yet contacted.`);
-  if (P.app.length) take.push(`<b>${S.rec[0].n} of ${P.app.length} applicants</b> are Green (Approve), ${S.rec[1].n} Yellow (Waitlist)${S.rec[2].n ? ` and ${S.rec[2].n} Red (Decline)` : ""}${S.rec[3].n ? `; ${S.rec[3].n} not set yet` : ""}.`);
+  if (P.app.length) take.push(`<b>${S.rec[0].n} of ${P.app.length} applicants</b> are Green (Recommended), ${S.rec[1].n} Yellow (Waitlist)${S.rec[2].n ? ` and ${S.rec[2].n} Red (Decline)` : ""}${S.rec[3].n ? `; ${S.rec[3].n} not set yet` : ""}.`);
   if (S.vip) take.push(`<b>${S.vip} VIP${S.vip === 1 ? "" : "s"}</b> across the pipeline, ${S.ag} AG Approved.`);
   if (S.l3Month) take.push(`<b>${S.l3Month} new Level 3 profiles</b> in the last 30 days (${S.l3Week} in the last 7).`);
   const topA = S.byArea.filter((x) => x.area !== "No location").sort((a, b) => b.n - a.n)[0];
@@ -254,7 +256,7 @@ export function buildPipelineReport(P, opts = {}) {
       </div>
       <div><h3>Applicant recommendation</h3>
         <div class="recbar">${S.rec.filter((x) => x.n).map((x) => `<i style="flex:${x.n};background:${x.color}"></i>`).join("") || `<i style="flex:1;background:#e3e3e7"></i>`}</div>
-        <div class="reclist">${S.rec.map((x) => `<div><i class="rd" style="background:${x.color}"></i><span>${x.label}${x.key ? ` · ${x.key}` : ""}</span><b>${x.n}</b><em>${pctS(x.n, recTotal)}</em></div>`).join("")}</div>
+        <div class="reclist">${S.rec.map((x) => `<div><i class="rd" style="background:${x.color}"></i><span>${x.label}${x.word ? ` · ${x.word}` : ""}</span><b>${x.n}</b><em>${pctS(x.n, recTotal)}</em></div>`).join("")}</div>
         <h3 style="margin-top:14px">Delivery timing</h3>
         <div class="timing">${S.timing.slice(0, 7).map((x) => `<div><span>${esc(x.k)}</span><span class="bar"><i style="width:${(x.n / Math.max(1, ...S.timing.map((y) => y.n))) * 100}%"></i></span><b>${x.n}</b></div>`).join("") || `<span class="mut small">No timing recorded yet</span>`}</div>
         <p class="mut small">Target delivery (applicants) and purchase timeframe (inquiries).</p>
@@ -267,7 +269,7 @@ export function buildPipelineReport(P, opts = {}) {
 
   // ---- section pages
   const legend = {
-    app: `<span class="lg"><i class="rd" style="background:${RECS[0].color}"></i>Green = Approve</span><span class="lg"><i class="rd" style="background:${RECS[1].color}"></i>Yellow = Waitlist</span><span class="lg"><i class="rd" style="background:${RECS[2].color}"></i>Red = Decline</span><span class="lg"><i class="rd" style="background:${RECS[3].color}"></i>Not set</span><br><span class="mut">Short tags: ${TAG_KEY}</span>`,
+    app: `<span class="lg"><i class="rd" style="background:${RECS[0].color}"></i>Green = Recommended</span><span class="lg"><i class="rd" style="background:${RECS[1].color}"></i>Yellow = Waitlist</span><span class="lg"><i class="rd" style="background:${RECS[2].color}"></i>Red = Decline</span><span class="lg"><i class="rd" style="background:${RECS[3].color}"></i>Not set</span><br><span class="mut">Short tags: ${TAG_KEY}</span>`,
     inq: `${P.inq.some((r) => r.me) ? `<span class="tg me">ME List</span> ${P.inq.filter((r) => r.me).length} · ` : ""}Sorted AG Approved, then VIP, then name<br><span class="mut">Short tags: ${TAG_KEY}</span>`,
     l3: `Newest Level 3 first${P.l3.some((r) => r.me) ? ` · <span class="tg me">ME</span> ME List` : ""}${P.l3.some((r) => r.lfa) ? ` · <span class="tg lfa">LFA</span> LFA Owner` : ""}<br><span class="mut">Nearest = closest participating dealer by ZIP, not a relationship</span>`,
   };

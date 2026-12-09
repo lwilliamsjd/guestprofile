@@ -1,10 +1,10 @@
 // Analytics → "Pipeline across the country": the Guest Tracker funnel on a US map.
 // Stages come from pipeline.js (Applicants / Inquiries / Level 3, each person counted once, in their furthest stage).
-// The map shades one stage at a time (or % Approved); the panel beside it shows the funnel for the country or
+// The map shades one stage at a time (or % Recommended); the panel beside it shows the funnel for the country or
 // for a clicked state; the tables underneath show every state and Area. The map shapes are the Sales Dashboard's
 // bundled US map (no map service), so it looks the same on screen and when printed.
 import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH } from "../../dashboard/js/usmap.js";
-import { AREAS } from "./pipeline.js?v=202612091630";
+import { AREAS } from "./pipeline.js?v=202612091636";
 import { STATE_NAMES } from "../../crm/js/guestmap.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -14,17 +14,18 @@ const SMALL = new Set(["RI", "DE", "DC", "CT", "NJ", "MA", "NH", "VT", "MD"]);
 
 // One stage at a time on the map. Colors follow the site's map rules (Level 3 green, Inquiries red) and the
 // Concierge Recommendation colors; Applicants are blue so they don't read as a recommendation.
-export const MAP_APPROVED = { key: "approved", label: "% Approved", color: "#1f9d55" };
+// key stays "approved" (saved view settings); shown as "% Recommended": Green is the Concierge Recommendation, not an approval
+export const MAP_APPROVED = { key: "approved", label: "% Recommended", color: "#1f9d55" };
 export const MAP_STAGES = [
   { key: "all", label: "Everyone", color: "#b9bdc7", desc: "everyone in the pipeline" },
   { key: "l3", label: "Level 3", color: "#1fb5ad", desc: "Level 3 profile online, not yet contacted" },
   { key: "inq", label: "Inquiries", color: "#f2782a", desc: "in direct contact, not yet interviewed" },
   { key: "app", label: "Applicants", color: "#4d8bff", desc: "interviewed by the Concierge Team" },
-  { key: "green", label: "Green", color: "#1f9d55", desc: "applicants recommended Approve" },
+  { key: "green", label: "Green", color: "#1f9d55", desc: "applicants the Concierge Team recommends" },
   { key: "yellow", label: "Yellow", color: "#d4a20b", desc: "applicants recommended Waitlist" },
   { key: "red", label: "Red", color: "#d42a3f", desc: "applicants recommended Decline" },
 ];
-const APPROVED = { key: "approved", label: "% Approved", color: "#1f9d55" };
+const APPROVED = MAP_APPROVED;
 
 // Counts per state and Area, plus the country, from the Pipeline rows
 export function pipelineGeo(PL) {
@@ -48,7 +49,7 @@ export function funnel(o) {
     { k: "In the pipeline", n: o.all, of: null, sub: `${o.l3} Level 3 · ${o.inq} Inquiries · ${o.app} Applicants` },
     { k: "Contacted", n: contacted, of: o.all, sub: "Inquiry or interview" },
     { k: "Interviewed", n: o.app, of: contacted, sub: "Applicant profile" },
-    { k: "Approved", n: o.green, of: o.app, sub: `Green · also ${o.yellow} Yellow, ${o.red} Red${o.unset ? `, ${o.unset} not set` : ""}` },
+    { k: "Recommended", n: o.green, of: o.app, sub: `Green · also ${o.yellow} Yellow, ${o.red} Red${o.unset ? `, ${o.unset} not set` : ""}` },
   ];
 }
 const valOf = (o, m) => (!o ? 0 : m === "approved" ? (o.app ? o.green / o.app : null) : o[m] || 0);
@@ -56,7 +57,7 @@ const valOf = (o, m) => (!o ? 0 : m === "approved" ? (o.app ? o.green / o.app : 
 function stateTip(st, o) {
   const name = STATE_NAMES[st] || st;
   if (!o) return `${name}: no one in the pipeline`;
-  return `${name}: ${o.all} in the pipeline\nLevel 3 ${o.l3} · Inquiries ${o.inq} · Applicants ${o.app}\nGreen ${o.green} · Yellow ${o.yellow} · Red ${o.red}${o.unset ? ` · not set ${o.unset}` : ""}\n% Approved: ${o.app ? `${pct(o.green, o.app)} (${o.green} of ${o.app})` : "no applicants yet"}`;
+  return `${name}: ${o.all} in the pipeline\nLevel 3 ${o.l3} · Inquiries ${o.inq} · Applicants ${o.app}\nGreen ${o.green} · Yellow ${o.yellow} · Red ${o.red}${o.unset ? ` · not set ${o.unset}` : ""}\n% Recommended: ${o.app ? `${pct(o.green, o.app)} (${o.green} of ${o.app})` : "no applicants yet"}`;
 }
 
 export function mapSvg(G, m, sel, opts = {}) {
@@ -67,7 +68,7 @@ export function mapSvg(G, m, sel, opts = {}) {
   let s = `<svg class="pmap" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="${esc(S.label)} by state"><g>`;
   Object.keys(STATE_PATHS).forEach((st) => {
     const o = G.st.get(st), v = valOf(o, m), k = shade(v);
-    // % Approved: a state with applicants always gets a tint (0% included); grey = in the pipeline, no applicants yet
+    // % Recommended: a state with applicants always gets a tint (0% included); grey = in the pipeline, no applicants yet
     // opts.light: for the white PDF page (Everyone in dark slate, since its light grey would vanish on white)
     const col = opts.light && m === "all" ? "#3f3f46" : S.color;
     const fill = m === "approved" && o && o.app ? hexA(col, Math.max(0.1, k).toFixed(3)) : k ? hexA(col, k.toFixed(3)) : (m === "approved" && o ? (opts.light ? "#d4d6db" : "#2c2c32") : (opts.light ? "#f0f1f3" : "#18181b"));
@@ -106,7 +107,7 @@ export function pipelineMapHtml(PL, state) {
   let max = 0; G.st.forEach((o) => { const v = valOf(o, m); if (v != null && v > max) max = v; });
   const located = [...G.st.values()].reduce((a, o) => a + o.all, 0);
   const legend = m === "approved"
-    ? `<span>0%</span><span class="pm-scale" style="background:linear-gradient(90deg,${hexA(S.color, 0.16)},${hexA(S.color, 0.9)})"></span><span>100%</span><span class="sep">·</span><span><b class="pm-def">% Approved</b> = of the applicants interviewed in each state, the percent recommended Green. Grey: in the pipeline, no applicants yet.</span>`
+    ? `<span>0%</span><span class="pm-scale" style="background:linear-gradient(90deg,${hexA(S.color, 0.16)},${hexA(S.color, 0.9)})"></span><span>100%</span><span class="sep">·</span><span><b class="pm-def">% Recommended</b> = of the applicants interviewed in each state, the percent the Concierge Team recommends (Green). Grey: in the pipeline, no applicants yet.</span>`
     : `<span>1</span><span class="pm-scale" style="background:linear-gradient(90deg,${hexA(S.color, 0.16)},${hexA(S.color, 0.9)})"></span><span>${max || 0}</span><span class="sep">·</span><span><b class="pm-def" style="color:${S.color}">${S.label}</b> = ${S.desc}</span>`;
   const so = sel ? G.st.get(sel) : null;
   return `
@@ -117,7 +118,7 @@ export function pipelineMapHtml(PL, state) {
         <div class="pm-ctrls no-print">
           ${MAP_STAGES.map((s) => `<button type="button" class="chip pm-chip${m === s.key ? " active" : ""}" data-pm-m="${s.key}"><i class="pm-dot" style="background:${s.color}"></i>${s.label} <span class="muted">${G.us[s.key]}</span></button>`).join("")}
           <span class="pm-sep"></span>
-          <button type="button" class="chip pm-chip${m === "approved" ? " active" : ""}" data-pm-m="approved" aria-pressed="${m === "approved"}"><i class="pm-dot" style="background:${APPROVED.color}"></i>% Approved <span class="muted">${pct(G.us.green, G.us.app)}</span></button>
+          <button type="button" class="chip pm-chip${m === "approved" ? " active" : ""}" data-pm-m="approved" aria-pressed="${m === "approved"}"><i class="pm-dot" style="background:${APPROVED.color}"></i>${esc(APPROVED.label)} <span class="muted">${pct(G.us.green, G.us.app)}</span></button>
         </div>
         <div class="pm-body">
           <div class="pm-mapwrap">${mapSvg(G, m, sel)}<div class="pm-legend">${legend}</div></div>
