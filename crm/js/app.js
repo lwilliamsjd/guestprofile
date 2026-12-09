@@ -57,12 +57,12 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612092002";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612092002";
-import { exportToExcel } from "./export.js?v=202612092002";
-import { wireImport } from "./import-export.js?v=202612092002";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612092002";
-import { supabase } from "./supabase-client.js?v=202612092002";
+} from "./api.js?v=202612092031";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612092031";
+import { exportToExcel } from "./export.js?v=202612092031";
+import { wireImport } from "./import-export.js?v=202612092031";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612092031";
+import { supabase } from "./supabase-client.js?v=202612092031";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -577,13 +577,14 @@ async function renderDashboard(route, seq) {
 
   const departedCount = meisters.filter(isDeparted).length;
   if (!departedCount && dashState.status === "__departed") dashState.status = "";
-  const counts = { total: meisters.length - departedCount, overdue: 0, stale: 0 };
+  const counts = { total: meisters.length - departedCount, overdue: 0, stale: 0, noguests: 0 };
   ALL_STATUSES.forEach((s) => (counts[s] = 0));
   meisters.forEach((m) => {
     if (isDeparted(m)) return;
     counts[m.status] = (counts[m.status] || 0) + 1;
     if (m.my_follow_up && followUpState(m.my_follow_up.due_at) === "overdue") counts.overdue++;
     if (isStale(m)) counts.stale++;
+    if (!m.guest_count) counts.noguests++;
   });
   // New and Contacted always; an old stage only shows while a Meister still has it
   const shownStatuses = ALL_STATUSES.filter((s) => STATUSES.includes(s) || counts[s] > 0);
@@ -645,6 +646,7 @@ async function renderDashboard(route, seq) {
       ).join("")}
       <button class="kpi kpi-alert ${dashState.status === "__overdue" ? "active" : ""}" data-status="__overdue"><span class="kpi-num">${counts.overdue}</span><span class="kpi-label">My overdue</span></button>
       <button class="kpi kpi-stale ${dashState.status === "__stale" ? "active" : ""}" data-status="__stale" title="No contact in ${STALE_DAYS}+ days"><span class="kpi-num">${counts.stale}</span><span class="kpi-label">Going quiet</span></button>
+      <button class="kpi kpi-noguests ${dashState.status === "__noguests" ? "active" : ""}" data-status="__noguests" title="No nominated guests yet"><span class="kpi-num">${counts.noguests}</span><span class="kpi-label">No guests</span></button>
       ${departedCount ? `<button class="kpi kpi-departed ${dashState.status === "__departed" ? "active" : ""}" data-status="__departed" title="Left their store. History kept; not counted anywhere else."><span class="kpi-num">${departedCount}</span><span class="kpi-label">Departed</span></button>` : ""}
     </div>
 
@@ -655,6 +657,7 @@ async function renderDashboard(route, seq) {
         ${shownStatuses.map((s) => `<option ${dashState.status === s ? "selected" : ""}>${s}</option>`).join("")}
         <option value="__overdue" ${dashState.status === "__overdue" ? "selected" : ""}>My overdue follow-ups</option>
         <option value="__stale" ${dashState.status === "__stale" ? "selected" : ""}>Going quiet (${STALE_DAYS}+ days)</option>
+        <option value="__noguests" ${dashState.status === "__noguests" ? "selected" : ""}>No guests</option>
         ${departedCount ? `<option value="__departed" ${dashState.status === "__departed" ? "selected" : ""}>Departed Meisters</option>` : ""}
       </select>
       <select id="concierge-filter">
@@ -672,6 +675,7 @@ async function renderDashboard(route, seq) {
             ${th("dealership", "Dealership")}
             ${th("concierge", "Concierge")}
             ${th("status", "Status")}
+            ${th("guests", "Guests")}
             ${th("follow_up", "My Follow-Up")}
             ${th("last_contact", "Last Contact")}
             ${th("updated", "Updated")}
@@ -713,6 +717,7 @@ async function renderDashboard(route, seq) {
     const n = { "": base.length,
       __overdue: base.filter((m) => m.my_follow_up && followUpState(m.my_follow_up.due_at) === "overdue").length,
       __stale: base.filter(isStale).length,
+      __noguests: base.filter((m) => !m.guest_count).length,
       __departed: meisters.filter((m) => isDeparted(m) &&
         (!q || [m.name, m.job_title, m.dealership, m.city, m.phone, m.email, m.concierge].some((f) => (f || "").toLowerCase().includes(q))) &&
         (!dashState.concierge || (dashState.concierge === "__none" ? !m.concierge : m.concierge === dashState.concierge))).length };
@@ -745,7 +750,7 @@ async function renderDashboard(route, seq) {
       if (dashState.sort === key) dashState.dir = dashState.dir === "asc" ? "desc" : "asc";
       else {
         dashState.sort = key;
-        dashState.dir = ["name", "dealership", "concierge", "status", "follow_up"].includes(key) ? "asc" : "desc";
+        dashState.dir = ["name", "dealership", "concierge", "status", "follow_up", "guests"].includes(key) ? "asc" : "desc";
       }
       container.querySelectorAll("th[data-sort]").forEach((x) => (x.innerHTML = thInner(x.dataset.sort, x.dataset.label)));
       draw();
@@ -779,6 +784,8 @@ function drawMeisterRows(meisters) {
         ? m.my_follow_up && followUpState(m.my_follow_up.due_at) === "overdue"
         : dashState.status === "__stale"
         ? isStale(m)
+        : dashState.status === "__noguests"
+        ? !m.guest_count
         : m.status === dashState.status);
     const matchesConcierge =
       !dashState.concierge || (dashState.concierge === "__none" ? !m.concierge : m.concierge === dashState.concierge);
@@ -792,6 +799,7 @@ function drawMeisterRows(meisters) {
     concierge: (m) => (m.concierge || "").toLowerCase(),
     status: (m) => ALL_STATUSES.indexOf(m.status),
     follow_up: (m) => m.my_follow_up?.due_at || "",
+    guests: (m) => m.guest_count || 0,
     last_contact: (m) => m.last_contact || "",
     updated: (m) => m.updated_at || "",
   }[dashState.sort];
@@ -817,6 +825,7 @@ function drawMeisterRows(meisters) {
         <td>${escapeHtml(m.dealership || "—")}${m.city ? `<div class="muted cell-sub">${escapeHtml([m.city, m.state].filter(Boolean).join(", "))}</div>` : ""}</td>
         <td>${escapeHtml(m.concierge || "—")}</td>
         <td>${isDeparted(m) ? departedPill(m) + `<div class="muted cell-sub">left ${fmtDate(m.departed_at)}</div>` : `<span class="status-pill status-${slug(m.status)}">${escapeHtml(m.status)}</span>`}</td>
+        <td class="cell-guests">${m.guest_count ? `<span class="guest-count">${m.guest_count}</span>` : `<span class="guest-count guest-count-zero" title="No nominated guests yet">0</span>`}</td>
         <td>${m.my_follow_up ? followUpChip(m.my_follow_up.due_at) + `<div class="muted cell-sub">${escapeHtml(m.my_follow_up.title)}</div>` : `<span class="muted">—</span>`}</td>
         <td>${m.last_contact ? `<div>${isStale(m) ? `<span class="stale-dot" title="No contact in ${STALE_DAYS}+ days"></span>` : ""}${relativeTime(m.last_contact)}</div><div class="muted cell-sub">${m.interaction_count} logged</div>` : `<span class="muted">${isStale(m) ? `<span class="stale-dot" title="Never contacted"></span>` : ""}Never</span>`}</td>
         <td class="muted">${relativeTime(m.updated_at)}</td>
@@ -1636,7 +1645,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612092002");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612092031");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1657,7 +1666,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612092002");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612092031");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;

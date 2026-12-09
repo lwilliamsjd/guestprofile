@@ -1093,6 +1093,10 @@ button.legend-item:hover { color: var(--text); }
 .st-stale { color: var(--amber); }
 .kpi-stale .kpi-num { color: var(--amber); }
 .kpi-departed .kpi-num { color: var(--grey-dim); }
+.kpi-noguests .kpi-num { color: var(--red); }
+.cell-guests { text-align: center; }
+.guest-count { display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums; background: rgba(255,255,255,0.06); }
+.guest-count-zero { color: var(--red); background: var(--red-glow); }
 .stale-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); margin-right: 6px; vertical-align: middle; }
 
 /* ---- direction chip ---- */

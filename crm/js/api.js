@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612092002";
+import { supabase } from "./supabase-client.js?v=202612092031";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
@@ -178,12 +178,23 @@ export async function markExported() {
   if (error) throw error;
 }
 
+// Every row past Supabase's 1000 row cap, as { data, error } like a single query.
+async function pageAll(build, pageSize = 1000) {
+  const out = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await build().range(from, from + pageSize - 1);
+    if (error) return { data: null, error };
+    out.push(...(data || []));
+    if (!data || data.length < pageSize) return { data: out, error: null };
+  }
+}
+
 // Lightweight per-meister rollups for the dashboard (last contact, counts,
 // and the signed-in user's own next pending follow-up).
 export async function listMeisterRollups(userId, name = null) {
   const [ints, gs, fus] = await Promise.all([
-    supabase.from("interactions").select("meister_id, occurred_at, guest_id").then((r) => (r.error ? supabase.from("interactions").select("meister_id, occurred_at") : r)),
-    supabase.from("guests").select("meister_id"),
+    pageAll(() => supabase.from("interactions").select("meister_id, occurred_at, guest_id").order("id")).then((r) => (r.error ? pageAll(() => supabase.from("interactions").select("meister_id, occurred_at").order("id")) : r)),
+    pageAll(() => supabase.from("guests").select("meister_id").order("id")),
     withFallback((n) => mineFilter(supabase.from("follow_ups").select("id, meister_id, title, due_at"), userId, n).is("done_at", null), userId, name),
   ]);
   if (ints.error) throw ints.error;
