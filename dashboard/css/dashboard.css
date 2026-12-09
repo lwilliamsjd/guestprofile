@@ -97,3 +97,18 @@ a{color:var(--red)}
 @media (max-width:1440px){#topbar .tool-switch{gap:2px;padding-left:10px}#topbar .ts-opt{padding:5px 9px;font-size:11px;letter-spacing:.02em}}
 @media (max-width:1320px){#topbar .tool-switch{padding-left:8px}#topbar .ts-opt{padding:5px 7px;font-size:10.5px;letter-spacing:0}}
 @media (max-width:1100px){#topbar .ts-long{display:none}}
+
+/* Report pages: the same look as the other GR GT reports (crm/js/reportkit.js): header band with the
+   logo, red eyebrow, plain heavy headings, one footer style. Only inside .rp, the screens keep Rob's look. */
+.rp{font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.rp .tile .big,.rp-stats .n,.rp h3{font-family:inherit;font-style:normal;letter-spacing:-.01em}
+.rp-band{display:flex;justify-content:space-between;align-items:center;gap:16px;background:#0A0A0B;color:#fff;margin:calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) 2px;padding:.26in var(--pad-x) .22in;border-bottom:4px solid #E0263F}
+.rp-band img{height:30px;flex-shrink:0}
+.rp-band h1{margin:3px 0 2px;font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.1;color:#fff}
+.rp.port .rp-band h1{font-size:25px}
+.rp-band .rp-sub{color:#B4B4BB;margin-top:2px}
+.rp-eyebrow{font-size:10px;font-weight:800;letter-spacing:.16em;color:#E0263F;text-transform:uppercase}
+.rp-ph{border-bottom:3px solid var(--text);align-items:flex-end}
+.rp-ph h2{font-family:inherit;font-style:normal;text-transform:none;font-size:22px;font-weight:800;letter-spacing:0;display:flex;align-items:center;gap:9px;margin-top:3px}
+.rp-ph h2 .sw{display:inline-block;width:6px;height:22px;border-radius:2px;background:#E0263F}
+.rp-foot-bar{font-size:9.5px}

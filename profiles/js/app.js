@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612092056";
+} from "./api.js?v=202612091630";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612092056";
-import { SUPABASE_URL } from "./config.js?v=202612092056";
-import { supabase } from "./supabase-client.js?v=202612092056";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612092056";
+} from "./outputs.js?v=202612091630";
+import { SUPABASE_URL } from "./config.js?v=202612091630";
+import { supabase } from "./supabase-client.js?v=202612091630";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091630";
 
 const app = document.getElementById("app");
 
@@ -1778,16 +1778,17 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612092056"), import("./pipelinemap.js?v=202612092056")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091630"), import("./pipelinemap.js?v=202612091630")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
-  const pipelineMap = () => {
-    if (!PM || !inqs) return "";
+  const buildPL = () => {
+    if (!PM || !inqs) return null;
     const PL = PM.assemblePipeline({ applicants: all, inquiries: inqs });
     if (analyticsState.vip) { ["app", "inq", "l3"].forEach((k) => { PL[k] = PL[k].filter((r) => r.vip); }); PL.all = [...PL.app, ...PL.inq, ...PL.l3]; }
-    return PM.pipelineMapHtml(PL, analyticsState.pm);
+    return PL;
   };
+  const pipelineMap = () => { const PL = buildPL(); return PL ? PM.pipelineMapHtml(PL, analyticsState.pm) : ""; };
 
   let drawer = null; // { title, rows }
 
@@ -1799,6 +1800,7 @@ async function renderAnalytics(seq) {
     const groups = {}; // id -> items
     const titles = {}; // id -> card title
     let gid = 0;
+    let cmpData = null; // Compare Groups numbers, for the PDF
 
     // ---- chart renderers (each registers its items for drill down + Excel) ----
     const PALETTE = ["#e0263f", "#4d8bff", "#b87a0e", "#1f9e8f", "#9b6cff"];
@@ -1905,6 +1907,7 @@ async function renderAnalytics(seq) {
         ["Recent flips", (rs) => share(rs, hasFlips), "%"],
         ["Avg garage size", (rs) => (rs.length ? (rs.reduce((t, r) => t + garageOf(r).length, 0) / rs.length).toFixed(1) : "0"), ""],
       ];
+      cmpData = { label: def.label, groups: gs.map((g) => ({ label: g.label, n: g.rows.length })), metrics: metrics.map(([label, fn, unit]) => ({ label, vals: gs.map((g) => fn(g.rows)), unit })) };
       const picker = `<select id="an-compare" class="an-select">${Object.entries(defs).map(([k, d]) => `<option value="${k}" ${analyticsState.compare === k ? "selected" : ""}>By ${d.label.toLowerCase()}</option>`).join("")}</select>`;
       const body = gs.length > 1 ? `<div class="cmp-wrap"><table class="cmp">
         <thead><tr><th></th>${gs.map((g, i) => `<th><button data-g="${id}" data-i="${i}" title="See who's in this group">${escapeHtml(g.label)}<span>${g.rows.length}</span></button></th>`).join("")}</tr></thead>
@@ -2005,7 +2008,7 @@ async function renderAnalytics(seq) {
           <p class="print-only print-meta">GR GT Guest Tracker · ${escapeHtml(filterDesc())} · Generated ${fmtDate(new Date())}</p></div>
         <div class="filters no-print" style="margin:0">
           <button class="btn" id="an-excel">${I.excel}Export Excel</button>
-          <button class="btn btn-primary" id="an-print">${I.print}Print / Save PDF</button>
+          <button class="btn btn-primary" id="an-print">${I.doc}Create PDF</button>
           <select id="an-status"><option value="">All statuses</option><option ${analyticsState.status === "Complete" ? "selected" : ""}>Complete</option><option ${analyticsState.status === "Draft" ? "selected" : ""}>Draft</option></select>
           <button class="chip ${analyticsState.vip ? "active" : ""}" id="an-vip">${I.star}VIP only</button>
         </div>
@@ -2067,11 +2070,40 @@ async function renderAnalytics(seq) {
       const rows = (inqs || []).filter((r) => (v === "both" || v === "vip" ? srcOf(r) !== "referral" : v === "web" ? srcOf(r) === "website" : srcOf(r) === "direct"));
       openInquiryMap(rows, v === "vip");
     });
-    main.querySelector("#an-print").addEventListener("click", () => {
-      const t = document.title;
-      document.title = `GR GT Applicant Analytics ${todayISO()}`;
-      window.print();
-      document.title = t;
+    // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
+    main.querySelector("#an-print").addEventListener("click", async () => {
+      let AR, KIT;
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612091630"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
+      const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
+      const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
+      const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      const direct = (inqs || []).filter((r) => srcOf(r) === "direct"), web = (inqs || []).filter((r) => srcOf(r) === "website");
+      const D = {
+        n, filterDesc: filterDesc(), PL: buildPL(), avgSplit,
+        k: { lfa: pct(rows.filter((r) => lfaStatusOf(r) === "Owned").length), track: pct(trackActive), garage: avgGarage, miles: avgMiles },
+        g: {
+          age: cnt(age), lfa: cnt(lfa), flags: cnt(flags), lfaExp: cnt(lfaExp, true), gtUse: cnt(gtUse), timing: cnt(timing),
+          ms: cnt(ms, true), garageUse: cnt(garageUse), hpde: cnt(hpdeLevels), race: cnt(raceLevels), garageSize: cnt(garageSize), makes: cnt(makes),
+          recs: cnt(recs, true), alloc: cnt(alloc, true), weekly: cnt(weekly), team: cnt(team),
+        },
+        compare: cmpData,
+        inq: inqs ? {
+          total: direct.length, open: direct.filter((r) => r.status !== "Moved").length, moved: direct.filter((r) => r.status === "Moved").length,
+          last30: direct.filter((r) => (r.received_on || "") >= since).length, vip: direct.filter((r) => r.vip).length,
+          ag: direct.filter((r) => r.vip && r.ag_approved).length, dnc: direct.filter((r) => r.vip && r.do_not_contact).length, web: web.length,
+          methods: INQ_METHODS.map((m) => ({ label: m, n: direct.filter((q) => (q.method || "Other") === m).length })),
+        } : null,
+      };
+      const saved = store.get("gtap-analytics-pdf") || {};
+      const opts = { orient: "landscape", who: true, driving: true, decisions: true, inquiries: true, ...saved, map: analyticsState.pm?.m || "all", by: currentProfile?.full_name || "" };
+      const mapChoices = [...PM.MAP_STAGES.map((s) => [s.key, s.label]), ["approved", "% Approved"]];
+      KIT.openReport({
+        opts,
+        label: () => "Applicant Analytics",
+        controls: (o) => `${KIT.tbSeg("orient", o.orient, [["landscape", "Landscape"], ["portrait", "Portrait"]])}${PM ? KIT.tbSelect("map", o.map, mapChoices, "Map shows") : ""}<span class="tb-f"><span>Pages</span></span>${AR.REPORT_SECTIONS.filter(([k]) => k !== "inquiries" || D.inq).map(([k, l]) => KIT.tbCheck(k, o[k], l)).join("")}`,
+        build: (o, toolbar) => { store.set("gtap-analytics-pdf", { orient: o.orient, who: o.who, driving: o.driving, decisions: o.decisions, inquiries: o.inquiries }); return AR.buildAnalyticsReport(D, o, toolbar); },
+      });
     });
     main.querySelector("#an-excel").addEventListener("click", () => {
       if (!window.XLSX) return alert("Excel library didn't load. Check your connection and try again.");
@@ -2928,7 +2960,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092056");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091630");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3275,7 +3307,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092056");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091630");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3567,7 +3599,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092056");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091630");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3671,7 +3703,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612092056"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091630"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3743,7 +3775,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612092056");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091630");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

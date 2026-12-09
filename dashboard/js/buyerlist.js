@@ -13,6 +13,7 @@
 
 'use strict';
 import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH, makeAlbersUsa } from './usmap.js';
+import { GRGT_LOGO } from '../../profiles/js/logo.js';
 /* =====================================================================
    GR GT BUYER LIST DASHBOARD
    Data: the GIH raw export (one row per feed record). Everything below is
@@ -2274,7 +2275,8 @@ function reportHtml() {
   const nt = P.note.trim(), noteH = nt ? 30 + Math.ceil(nt.length / (land ? 160 : 112)) * 17 : 0;
   const tl = (P.title || '').length, perLine = land ? 40 : 32, titleH = tl > perLine * 2 ? 64 : tl > perLine ? 32 : 0;
   const B = {
-    cover: () => `<div class="rp-cover"><div><div class="ptitle"><span class="stripe" aria-hidden="true"><i></i><i></i><i></i></span><h1>${esc(P.title || 'GR GT Buyer List Report')}</h1></div><div class="rp-sub">GR GT buyer list · data through ${esc(asOfTxt)}</div></div><div class="rp-by">${P.by ? `<b>${esc(P.by)}</b>` : ''}<span>${todayLong()}</span></div></div><div class="rp-scope"><b>Scope</b> ${esc(scopeText().join(' · '))}</div>`,
+    // same header band as the other GR GT reports (crm/js/reportkit.js)
+    cover: () => `<header class="rp-band"><div><div class="rp-eyebrow">GR GT CONCIERGE</div><h1>${esc(P.title || 'GR GT Buyer List Report')}</h1><div class="rp-sub">GR GT buyer list · data through ${esc(asOfTxt)}${P.by ? ` · prepared by ${esc(P.by)}` : ''} · ${todayLong()}</div></div><img src="${GRGT_LOGO}" alt="GR GT"></header><div class="rp-scope"><b>Scope</b> ${esc(scopeText().join(' · '))}</div>`,
     kpis: () => tilesRow(E),
     note: () => `<div class="rp-note"><div class="sectitle">Note</div>${esc(P.note.trim()).replace(/\n+/g, ' ')}</div>`,
     takeaways: () => `<div class="rp-card rp-take"><div class="rp-ch"><h3>Key takeaways</h3></div><ul>${takeaways(E).map(t => `<li>${t}</li>`).join('')}</ul></div>`,
@@ -2289,7 +2291,7 @@ function reportHtml() {
     notes: () => rpNotes()
   };
   const block = b => Array.isArray(b) ? `<div class="rp-row ${b[0]}">${b.slice(1).map(x => `<div class="rp-col">${B[x]()}</div>`).join('')}</div>` : B[b]();
-  const pages = plan.map((pg, i) => `<section class="rp-page">${pg.title ? `<div class="rp-ph"><div class="ptitle"><span class="stripe" aria-hidden="true"><i></i><i></i><i></i></span><h2>${esc(pg.title)}</h2></div><span>${esc(P.title || 'GR GT Buyer List Report')} · data through ${D.short(DATA.asOf)}, ${DATA.asOf.slice(0, 4)}</span></div>` : ''}<div class="rp-body">${pg.blocks.map(block).join('')}</div><footer class="rp-foot-bar"><span>${esc(P.title || 'GR GT Buyer List Report')}${P.by ? ' · ' + esc(P.by) : ''} · Internal use only</span><span>Page ${i + 1} of ${N}</span></footer></section>`).join('');
+  const pages = plan.map((pg, i) => `<section class="rp-page">${pg.title ? `<div class="rp-ph"><div><div class="rp-eyebrow">${esc((P.title || 'GR GT Buyer List Report').toUpperCase())}</div><h2><i class="sw"></i>${esc(pg.title)}</h2></div><span>Data through ${D.short(DATA.asOf)}, ${DATA.asOf.slice(0, 4)}</span></div>` : ''}<div class="rp-body">${pg.blocks.map(block).join('')}</div><footer class="rp-foot-bar"><span>${esc(P.title || 'GR GT Buyer List Report')} · ${todayLong()}${P.by ? ' · ' + esc(P.by) : ''} · Confidential</span><span>Page ${i + 1} of ${N}</span></footer></section>`).join('');
   return `<div class="rp ${light ? 'light' : 'dark'} ${land ? 'land' : 'port'}">${pages}</div>`;
 }
 function setPageCss() {

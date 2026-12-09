@@ -4,7 +4,7 @@
 // for a clicked state; the tables underneath show every state and Area. The map shapes are the Sales Dashboard's
 // bundled US map (no map service), so it looks the same on screen and when printed.
 import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH } from "../../dashboard/js/usmap.js";
-import { AREAS } from "./pipeline.js?v=202612092056";
+import { AREAS } from "./pipeline.js?v=202612091630";
 import { STATE_NAMES } from "../../crm/js/guestmap.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -14,6 +14,7 @@ const SMALL = new Set(["RI", "DE", "DC", "CT", "NJ", "MA", "NH", "VT", "MD"]);
 
 // One stage at a time on the map. Colors follow the site's map rules (Level 3 green, Inquiries red) and the
 // Concierge Recommendation colors; Applicants are blue so they don't read as a recommendation.
+export const MAP_APPROVED = { key: "approved", label: "% Approved", color: "#1f9d55" };
 export const MAP_STAGES = [
   { key: "all", label: "Everyone", color: "#b9bdc7", desc: "everyone in the pipeline" },
   { key: "l3", label: "Level 3", color: "#1fb5ad", desc: "Level 3 profile online, not yet contacted" },
@@ -67,7 +68,9 @@ export function mapSvg(G, m, sel, opts = {}) {
   Object.keys(STATE_PATHS).forEach((st) => {
     const o = G.st.get(st), v = valOf(o, m), k = shade(v);
     // % Approved: a state with applicants always gets a tint (0% included); grey = in the pipeline, no applicants yet
-    const fill = m === "approved" && o && o.app ? hexA(S.color, Math.max(0.1, k).toFixed(3)) : k ? hexA(S.color, k.toFixed(3)) : (m === "approved" && o ? "#2c2c32" : "#18181b");
+    // opts.light: for the white PDF page (Everyone in dark slate, since its light grey would vanish on white)
+    const col = opts.light && m === "all" ? "#3f3f46" : S.color;
+    const fill = m === "approved" && o && o.app ? hexA(col, Math.max(0.1, k).toFixed(3)) : k ? hexA(col, k.toFixed(3)) : (m === "approved" && o ? (opts.light ? "#d4d6db" : "#2c2c32") : (opts.light ? "#f0f1f3" : "#18181b"));
     s += `<path class="sp${o ? " click" : ""}${sel === st ? " on" : ""}" d="${STATE_PATHS[st]}" fill="${fill}"${o ? ` data-pm-st="${st}"` : ""}><title>${esc(stateTip(st, o))}</title></path>`;
   });
   s += `</g><path class="nat" d="${NATION_PATH}"/><g>`;
