@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612091927";
+import { supabase } from "./supabase-client.js?v=202612091939";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -300,7 +300,8 @@ export async function lastExportAt() {
 
 // ---------- inquiries (guests who reach out to us directly, not through a dealer) ----------
 const NO_INQ = "The Inquiries list needs its database update. Run the INQUIRIES block of sql/schema.sql in Supabase first.";
-const inqErr = (error) => (/lfa_owner|me_list/.test(error.message || "") ? new Error("Run the INQUIRY TAGS SQL in Supabase first to save LFA Owner and ME List.")
+const inqErr = (error) => (/was_referral|inquiries_source_check/.test(error.message || "") ? new Error("Run the REFERRALS SQL in Supabase first.")
+  : /lfa_owner|me_list/.test(error.message || "") ? new Error("Run the INQUIRY TAGS SQL in Supabase first to save LFA Owner and ME List.")
   : /inquiries/.test(error.message || "") && /exist|schema cache|relation/i.test(error.message || "") ? new Error(NO_INQ) : error);
 // Many at once (the Level 3 Data import). Rows go in chunks so a big file doesn't time out.
 export async function createInquiries(rows, profile) {
@@ -331,19 +332,31 @@ async function fetchAll(build, pageSize = 1000) {
     if (!data || data.length < pageSize) return out;
   }
 }
-// All inquiries, or one page's worth: { source: "direct" | "website" }.
+// All inquiries, or one page's worth: { source: "direct" | "website" | "referral" }.
 export async function listInquiries(opts = {}) {
   try {
     return await fetchAll(() => {
       let q = supabase.from("inquiries").select("*");
       if (opts.source === "website") q = q.eq("source", "website");
-      else if (opts.source === "direct") q = q.neq("source", "website");
+      else if (opts.source === "referral") q = q.eq("source", "referral");
+      else if (opts.source === "direct") q = q.neq("source", "website").neq("source", "referral");
       return q.order("received_on", { ascending: false }).order("created_at", { ascending: false }).order("id");
     });
   } catch (error) {
     if (opts.source && /source/.test(error.message || "")) return listInquiries(); // before level-3-data.sql
     throw inqErr(error);
   }
+}
+// Referrals <-> Inquiries: change which page the records are on. Anyone put on Referrals keeps was_referral = true for good.
+export async function moveInquiriesTo(ids, source, profile) {
+  const fields = { source, updated_by_name: profile.full_name, ...(source === "referral" ? { was_referral: true } : {}) };
+  let n = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from("inquiries").update(fields).in("id", ids.slice(i, i + 200)).select("id");
+    if (error) throw inqErr(error);
+    n += (data || []).length;
+  }
+  return n;
 }
 // Just enough of every inquiry to spot duplicates across both pages.
 export async function listInquiryKeys() {

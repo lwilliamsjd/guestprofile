@@ -925,6 +925,12 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .inq-form .inq-tags-row .form-field { margin-bottom: 0; }
 .inq-lfa { color: var(--red); border-color: var(--red); background: rgba(224,38,63,.1); }
 .inq-me { color: var(--blue); border-color: var(--blue); background: rgba(77,139,255,.1); }
+.inq-ref { color: #b48cff; border-color: #b48cff; background: rgba(180,140,255,.1); }
+/* Referrals <-> Inquiries bulk move */
+.inq-bulk { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; margin: 0 0 10px; border: 1px dashed var(--border); border-radius: 10px; font-size: 13px; }
+.inq-bulk.on { border-style: solid; border-color: var(--red); background: rgba(224,38,63,.07); }
+.inq-table .inq-selcol { width: 34px; padding-right: 0; text-align: center; cursor: default; }
+.inq-table .inq-selcol input { width: 16px; height: 16px; accent-color: var(--red); cursor: pointer; }
 .inq-check-lfa.on { border-color: var(--red); background: rgba(224,38,63,.12); }
 .inq-check-lfa.on .tc-box { background: var(--red); border-color: var(--red); }
 .inq-check-me.on { border-color: var(--blue); background: rgba(77,139,255,.12); }

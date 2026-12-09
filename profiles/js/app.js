@@ -5,19 +5,19 @@ import {
   listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
-  listInquiries, listInquiryKeys, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
+  listInquiries, listInquiryKeys, moveInquiriesTo, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612091927";
+} from "./api.js?v=202612091939";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612091927";
-import { SUPABASE_URL } from "./config.js?v=202612091927";
-import { supabase } from "./supabase-client.js?v=202612091927";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091927";
+} from "./outputs.js?v=202612091939";
+import { SUPABASE_URL } from "./config.js?v=202612091939";
+import { supabase } from "./supabase-client.js?v=202612091939";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091939";
 
 const app = document.getElementById("app");
 
@@ -309,6 +309,8 @@ function parseRoute() {
   if (parts[0] === "pipeline") return { name: "pipeline" };
   if (parts[0] === "inquiries" && parts[1]) return { name: "inquiry", id: parts[1] === "new" ? null : parts[1], src: "direct" };
   if (parts[0] === "inquiries") return { name: "inquiries", src: "direct" };
+  if (parts[0] === "referrals" && parts[1]) return { name: "inquiry", id: parts[1] === "new" ? null : parts[1], src: "referral" };
+  if (parts[0] === "referrals") return { name: "inquiries", src: "referral" };
   if (parts[0] === "level3" && parts[1] === "import") return { name: "l3import", pending: parts[2] === "pending" };
   if (parts[0] === "level3" && parts[1]) return { name: "inquiry", id: parts[1] === "new" ? null : parts[1], src: "website" };
   if (parts[0] === "level3") return { name: "inquiries", src: "website" };
@@ -407,7 +409,7 @@ function shell(active, inner) {
         </div>
         <nav class="nav">
           <a href="#/" class="${active === "list" ? "active" : ""}">Applicants</a>
-          <a href="#/new" class="${active === "new" ? "active" : ""}">New Profile</a>
+          <a href="#/referrals" class="${active === "referrals" ? "active" : ""}" title="Guests the client referred to us who haven't engaged with us yet">Referrals</a>
           <a href="#/inquiries" class="${active === "inquiries" ? "active" : ""}" title="Guests who reached out to us directly, not through a dealer">Inquiries</a>
           <a href="#/level3" class="${active === "level3" ? "active" : ""}" title="Website requests to speak with us (GIH Level 3), imported daily">Level 3 Data</a>
           <a href="#/analytics" class="${active === "analytics" ? "active" : ""}">Analytics</a>
@@ -659,7 +661,7 @@ function appendApplicantSheets(wb, rows) {
 // ============================================================
 async function renderEditor(route, seq) {
   let isNew = !route.id;
-  const main = shell(isNew ? "new" : "list", `<div class="loading">Loading profile…</div>`);
+  const main = shell("list", `<div class="loading">Loading profile…</div>`);
   main.classList.add("wide");
   let record = null;
   if (!isNew) {
@@ -1769,7 +1771,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091927"), import("./pipelinemap.js?v=202612091927")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091939"), import("./pipelinemap.js?v=202612091939")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2055,7 +2057,7 @@ async function renderAnalytics(seq) {
 
     main.querySelector("#inq-map-btn")?.addEventListener("click", () => {
       const v = main.querySelector("#inq-map-show")?.value ?? "both";
-      const rows = (inqs || []).filter((r) => (v === "both" || v === "vip" ? true : v === "web" ? srcOf(r) === "website" : srcOf(r) === "direct"));
+      const rows = (inqs || []).filter((r) => (v === "both" || v === "vip" ? srcOf(r) !== "referral" : v === "web" ? srcOf(r) === "website" : srcOf(r) === "direct"));
       openInquiryMap(rows, v === "vip");
     });
     main.querySelector("#an-print").addEventListener("click", () => {
@@ -2329,12 +2331,16 @@ render();
 // INQUIRIES: guests who reach out to us directly (not through a dealer)
 // ============================================================
 const INQ_METHODS = ["Phone", "Email", "Referral", "Website", "Other"];
-// Two pages share the inquiries table: Inquiries (source "direct") and Level 3 Data (source "website").
-const srcOf = (r) => (r?.source === "website" ? "website" : "direct");
+// Three pages share the inquiries table: Inquiries (source "direct"), Level 3 Data ("website") and Referrals ("referral").
+// was_referral stays true on anyone who was ever on Referrals, after they move to Inquiries or to a profile.
+const srcOf = (r) => (r?.source === "website" ? "website" : r?.source === "referral" ? "referral" : "direct");
 const SRC = {
-  direct: { base: "#/inquiries", nav: "inquiries", title: "Inquiries", noun: "Inquiries", sub: "Guests who reached out to us, met us at events, or were referred by Toyota" },
-  website: { base: "#/level3", nav: "level3", title: "Level 3 Data", noun: "Level 3 Data", sub: "Guests who asked to speak with us on the website (GIH Level 3), imported from the daily export" },
+  direct: { base: "#/inquiries", nav: "inquiries", title: "Inquiries", noun: "Inquiries", one: "inquiry", sub: "Guests who are reaching out to us: calls, emails, events, and referrals who have engaged" },
+  website: { base: "#/level3", nav: "level3", title: "Level 3 Data", noun: "Level 3 Data", one: "Level 3 entry", sub: "Guests who asked to speak with us on the website (GIH Level 3), imported from the daily export" },
+  referral: { base: "#/referrals", nav: "referrals", title: "Referrals", noun: "Referrals", one: "referral", sub: "Guests the client referred to us who aren't actively engaged with us yet" },
 };
+const referralErr = (err) => (/source_check|was_referral|check constraint|schema cache/i.test(err?.message || "") ? "run the REFERRALS SQL in Supabase first." : err?.message || String(err));
+const refState = Object.assign({ view: "open", q: "", sort: "received_on", dir: "desc", show: "" }, store.get("gtap-ref") || {});
 const l3State = Object.assign({ view: "open", q: "", sort: "received_on", dir: "desc", show: "" }, store.get("gtap-l3") || {});
 const inqState = Object.assign({ view: "open", q: "", sort: "received_on", dir: "desc", show: "" }, store.get("gtap-inq") || {});
 let dealerCache = null; // participating dealers with a ZIP, from the CRM
@@ -2443,13 +2449,14 @@ function mergedLine(links) {
 const isL3 = (r) => Array.isArray(r.gih_levels) && r.gih_levels.includes(3);
 const gihText = (l) => (Array.isArray(l) && l.length ? `GIH ${[...l].sort().join(" · ")}` : "");
 // LFA Owner / ME List tags: shown whether or not the guest is a VIP
-const tagBadges = (r) => `${r.lfa_owner ? `<span class="pill inq-lfa">LFA Owner</span>` : ""}${r.me_list ? `<span class="pill inq-me" title="On the ME List (Lexus marketing)">ME List</span>` : ""}`;
+const tagBadges = (r) => `${r.was_referral && srcOf(r) !== "referral" ? `<span class="pill inq-ref" title="Came from the Referrals page">Referral</span>` : ""}${r.lfa_owner ? `<span class="pill inq-lfa">LFA Owner</span>` : ""}${r.me_list ? `<span class="pill inq-me" title="On the ME List (Lexus marketing)">ME List</span>` : ""}`;
 const vipBadges = (r) => (r.vip ? `<span class="pill pill-vip inq-vip">${I.star}VIP</span>${r.ag_approved ? `<span class="pill inq-ag">${I.check}AG Approved</span>` : ""}${r.do_not_contact ? `<span class="pill inq-dnc">${I.ban}Do Not Contact</span>` : ""}` : "");
 
 async function renderInquiries(seq, src = "direct") {
-  const S = SRC[src], st = src === "website" ? l3State : inqState;
+  const S = SRC[src], st = src === "website" ? l3State : src === "referral" ? refState : inqState;
+  st.sel = new Set();
   st.shown = 0;
-  const main = shell(S.nav, `<div class="loading">Loading ${src === "website" ? "Level 3 Data" : "inquiries"}…</div>`);
+  const main = shell(S.nav, `<div class="loading">Loading ${S.title}…</div>`);
   let all, notes = [], seen = { seen_at: null };
   let everyone;
   let impLog = null;
@@ -2469,7 +2476,8 @@ async function renderInquiries(seq, src = "direct") {
     const sb = sibMap.get(r.id);
     if (!sb?.length) return "";
     const other = sb.filter((x) => (x.sibling_source || "direct") !== src), same = sb.length - other.length;
-    const parts = [other.length ? `also in ${src === "website" ? "Inquiries" : "Level 3 Data"}` : "", same ? `${same} more ${src === "website" ? "Level 3" : "Inquiries"} ${same === 1 ? "entry" : "entries"}` : ""].filter(Boolean);
+    const otherPages = [...new Set(other.map((x) => SRC[srcOf({ source: x.sibling_source })].title))];
+    const parts = [other.length ? `also in ${otherPages.join(" and ")}` : "", same ? `${same} more ${S.title} ${same === 1 ? "entry" : "entries"}` : ""].filter(Boolean);
     return `<div class="inq-mg inq-merged" title="Same email, so these records are merged automatically and share their details">${I.merge}Merged · ${parts.join(" · ")}</div>`;
   };
   const invSent = (r) => !!r.invite_sent_at || (linksOf(r) || []).some((l) => l.invite_sent_at);
@@ -2482,7 +2490,7 @@ async function renderInquiries(seq, src = "direct") {
   if (src === "direct" && !seen.missing) { markInquiriesSeen(currentProfile.id).catch(() => {}); inqAlert = { count: 0, checked: true }; paintInquiryBadge(); }
 
   function draw() {
-    store.set(src === "website" ? "gtap-l3" : "gtap-inq", st);
+    store.set(src === "website" ? "gtap-l3" : src === "referral" ? "gtap-ref" : "gtap-inq", { ...st, sel: undefined, shown: undefined });
     const q = st.q.trim().toLowerCase();
     const open = all.filter((r) => r.status !== "Moved"), moved = all.filter((r) => r.status === "Moved");
     let base = st.view === "moved" ? moved : st.view === "all" ? all : open;
@@ -2496,6 +2504,7 @@ async function renderInquiries(seq, src = "direct") {
     if (st.show === "l3") base = base.filter(isL3);
     if (st.show === "notl3") base = base.filter((r) => !isL3(r));
     if (st.show === "dups") base = base.filter((r) => dups.has(r.id));
+    if (st.show === "ref") base = base.filter((r) => r.was_referral);
     const sortVal = (r) => ({
       received_on: r.received_on || "", name: (r.name || "").toLowerCase(), method: r.method || "",
       location: [r.state, r.city].filter(Boolean).join(" ").toLowerCase() || "~", closest_dealer: (r.closest_dealer || "~").toLowerCase(), status: r.status || "",
@@ -2508,6 +2517,7 @@ async function renderInquiries(seq, src = "direct") {
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
     const tab = (k, label, n) => `<button class="kpi ${st.view === k ? "active" : ""}" data-view="${k}"><span class="kpi-num">${n}</span><span class="kpi-label">${label}</span></button>`;
     const newCount = all.filter(isNewForMe).length;
+    const canBulk = src !== "website" && st.view !== "moved";
     main.innerHTML = `
       <div class="page-header">
         <div><h1>${S.title}</h1><p class="muted">${S.sub}</p></div>
@@ -2515,14 +2525,14 @@ async function renderInquiries(seq, src = "direct") {
           <button class="btn" id="inq-export">${I.excel}Export Excel</button>
           ${src === "website" && canUndoImport(lastImp) ? `<button class="btn" id="l3-undo" title="Remove everything the most recent import added">${I.undo}Undo last import</button>` : ""}
           ${openHandoff ? `<a href="#/level3/import/pending" class="btn" title="${escapeHtml(handoffLabel(openHandoff))}: reopen its review and merges">${I.merge}Review Sales Dashboard list</a>` : ""}
-          ${src === "website" ? `<a href="#/level3/new" class="btn">${I.plus}Add one</a><a href="#/level3/import" class="btn btn-primary">${I.upload}Import Excel</a>` : `<a href="#/inquiries/new" class="btn btn-primary">${I.plus}New Inquiry</a>`}
+          ${src === "website" ? `<a href="#/level3/new" class="btn">${I.plus}Add one</a><a href="#/level3/import" class="btn btn-primary">${I.upload}Import Excel</a>` : src === "referral" ? `<a href="#/referrals/new" class="btn btn-primary">${I.plus}New Referral</a>` : `<a href="#/inquiries/new" class="btn btn-primary">${I.plus}New Inquiry</a>`}
         </div>
       </div>
       ${newCount ? `<div class="banner inq-new-banner">${I.warn}<span><b>${newCount} new ${newCount === 1 ? "inquiry was" : "inquiries were"} added</b> since your last visit. They're marked <span class="pill inq-new">New</span> below.</span></div>` : ""}
       <div class="kpi-strip inq-kpis">
         ${tab("open", "Open", open.length)}
         ${tab("moved", "Moved to profiles", moved.length)}
-        ${tab("all", src === "website" ? "All Level 3" : "All inquiries", all.length)}
+        ${tab("all", src === "website" ? "All Level 3" : src === "referral" ? "All referrals" : "All inquiries", all.length)}
         <div class="kpi static"><span class="kpi-num">${all.filter((r) => (r.received_on || "") >= since).length}</span><span class="kpi-label">Last 30 days</span></div>
       </div>
       <div class="filters">
@@ -2539,15 +2549,20 @@ async function renderInquiries(seq, src = "direct") {
           <option value="inv" ${st.show === "inv" ? "selected" : ""}>Invite email sent (${all.filter(invSent).length})</option>
           <option value="notinv" ${st.show === "notinv" ? "selected" : ""}>Invite email not sent (${all.filter((r) => !invSent(r)).length})</option>
           <option value="dups" ${st.show === "dups" ? "selected" : ""}>Possible duplicates (${dups.size})</option>
+          ${src === "direct" ? `<option value="ref" ${st.show === "ref" ? "selected" : ""}>Came from Referrals (${all.filter((r) => r.was_referral).length})</option>` : ""}
         </select>
       </div>
+      ${canBulk ? `<div class="inq-bulk ${st.sel.size ? "on" : ""}" id="inq-bulk">${st.sel.size
+        ? `<b>${st.sel.size} selected</b><button class="btn btn-primary btn-sm" id="inq-bulk-move" type="button">${I.undo}Move to ${src === "referral" ? "Inquiries" : "Referrals"}</button><button class="btn btn-ghost btn-sm" id="inq-bulk-clear" type="button">Clear</button>`
+        : `<span class="muted">${src === "referral" ? "Tick referrals who have engaged with us to move them to Inquiries." : "Tick guests who aren't actively engaged with us to move them to Referrals."}</span>`}</div>` : ""}
       <div class="table-wrap">
         ${list.length ? `<table class="crm-table inq-table">
-          <thead><tr>${th("Received", "received_on")}${th("Guest", "name")}${th("Reached out by", "method")}${th("Location", "location")}${th("Closest dealer", "closest_dealer")}${th("VIP", "vip")}${th("Status", "status")}</tr></thead>
+          <thead><tr>${canBulk ? `<th class="inq-selcol"><input type="checkbox" id="inq-selall" title="Select all open rows shown" ${list.some((r) => r.status !== "Moved") && list.filter((r) => r.status !== "Moved").every((r) => st.sel.has(r.id)) ? "checked" : ""}></th>` : ""}${th("Received", "received_on")}${th("Guest", "name")}${th("Reached out by", "method")}${th("Location", "location")}${th("Closest dealer", "closest_dealer")}${th("VIP", "vip")}${th("Status", "status")}</tr></thead>
           <tbody>${list.map((r) => {
             const dup = dups.get(r.id);
             return `
             <tr class="clickable-row ${r.status === "Moved" ? "inq-moved" : ""} ${r.vip ? "inq-is-vip" : ""} ${isL3(r) ? "inq-l3" : ""}" data-id="${r.id}">
+              ${canBulk ? `<td class="inq-selcol">${r.status === "Moved" ? "" : `<input type="checkbox" data-sel="${r.id}" ${st.sel.has(r.id) ? "checked" : ""}>`}</td>` : ""}
               <td style="white-space:nowrap">${r.received_on ? fmtDate(r.received_on) : ""}${isNewForMe(r) ? `<div><span class="pill inq-new">New</span></div>` : ""}</td>
               <td><div class="cell-name">${escapeHtml(r.name)}${gihText(r.gih_levels) ? ` <span class="pill inq-gih ${isL3(r) ? "l3" : ""}" ${isL3(r) ? `title="Reached GIH Level 3: ready for next steps"` : ""}>${isL3(r) ? I.check : ""}${gihText(r.gih_levels)}</span>` : ""}${ownInvite(r, linksOf(r)) ? "" : inviteTag(linksOf(r), r)}</div>
                 <div class="cell-sub muted">${escapeHtml([r.email, fmtPhone(r.phone)].filter(Boolean).join(" · "))}</div>
@@ -2561,7 +2576,7 @@ async function renderInquiries(seq, src = "direct") {
               <td>${r.status === "Moved" ? (r.moved_via === "guest" ? `<span class="pill pill-complete" title="Their applicant profile is linked to ${escapeHtml(r.moved_by_name || "a Meister")}'s guest${r.moved_at ? ` (${fmtDate(r.moved_at)})` : ""}">${I.check}Profile linked</span><div class="cell-sub muted">via ${escapeHtml(r.moved_by_name || "Meister")}'s guest</div>` : `<span class="pill pill-complete" title="Moved to profiles ${r.moved_at ? fmtDate(r.moved_at) : ""}">${I.check}Profile started</span>`) : `<span class="pill pill-draft">Open</span>`}</td>
             </tr>`; }).join("")}</tbody></table>
           ${fullList.length > list.length ? `<div class="inq-more"><span class="muted">Showing ${list.length.toLocaleString()} of ${fullList.length.toLocaleString()}</span><button class="btn" id="inq-more">Show ${Math.min(PAGE_ROWS, fullList.length - list.length)} more</button><button class="btn" id="inq-all">Show all</button></div>` : fullList.length > PAGE_ROWS ? `<div class="inq-more"><span class="muted">Showing all ${fullList.length.toLocaleString()}</span></div>` : ""}`
-          : `<div class="empty-state">${all.length ? (q || st.show ? "No inquiries match these filters." : st.view === "moved" ? "No inquiries have been moved to profiles yet." : "No open inquiries.") : src === "website" ? "Nothing imported yet. Use <b>Import Excel</b> with the daily website export." : "No inquiries yet. Add one with <b>New Inquiry</b> when a guest reaches out on their own."}</div>`}
+          : `<div class="empty-state">${all.length ? (q || st.show ? `No ${S.noun.toLowerCase()} match these filters.` : st.view === "moved" ? `No ${S.noun.toLowerCase()} have been moved to profiles yet.` : `No open ${S.noun.toLowerCase()}.`) : src === "website" ? "Nothing imported yet. Use <b>Import Excel</b> with the daily website export." : src === "referral" ? "No referrals yet. Add one with <b>New Referral</b>, or move guests here from <b>Inquiries</b>." : "No inquiries yet. Add one with <b>New Inquiry</b> when a guest reaches out on their own."}</div>`}
       </div>`;
     const qi = main.querySelector("#inq-q");
     qi.addEventListener("input", () => { st.q = qi.value; st.shown = 0; afterTyping(() => { if (!qi.isConnected) return; const pos = qi.selectionStart; draw(); const n = main.querySelector("#inq-q"); n.value = st.q; n.focus(); n.setSelectionRange(pos, pos); }); });
@@ -2575,7 +2590,22 @@ async function renderInquiries(seq, src = "direct") {
       else { st.sort = k; st.dir = k === "received_on" ? "desc" : "asc"; }
       draw();
     }));
-    main.querySelectorAll(".clickable-row").forEach((tr) => tr.addEventListener("click", (e) => { if (e.target.closest("[data-invite]")) return; navigate(`${S.base}/${tr.dataset.id}`); }));
+    main.querySelectorAll(".clickable-row").forEach((tr) => tr.addEventListener("click", (e) => { if (e.target.closest("[data-invite], .inq-selcol")) return; navigate(`${S.base}/${tr.dataset.id}`); }));
+    main.querySelectorAll("[data-sel]").forEach((b) => b.addEventListener("change", () => { if (b.checked) st.sel.add(b.dataset.sel); else st.sel.delete(b.dataset.sel); draw(); }));
+    main.querySelector("#inq-selall")?.addEventListener("change", (e) => { list.filter((r) => r.status !== "Moved").forEach((r) => (e.target.checked ? st.sel.add(r.id) : st.sel.delete(r.id))); draw(); });
+    main.querySelector("#inq-bulk-clear")?.addEventListener("click", () => { st.sel.clear(); draw(); });
+    main.querySelector("#inq-bulk-move")?.addEventListener("click", async (e) => {
+      const ids = all.filter((r) => st.sel.has(r.id) && r.status !== "Moved").map((r) => r.id);
+      if (!ids.length) return;
+      const to = src === "referral" ? "direct" : "referral";
+      if (!confirm(`Move ${ids.length} ${ids.length === 1 ? "guest" : "guests"} to ${SRC[to].title}?${to === "direct" ? " They keep a Referral tag so you can still tell they came from Referrals." : " Notes, files and tags move with them."}`)) return;
+      e.target.disabled = true;
+      try {
+        const n = await moveInquiriesTo(ids, to, currentProfile);
+        all = all.filter((r) => !ids.includes(r.id)); st.sel.clear();
+        toast(`${n} moved to ${SRC[to].title}`); draw();
+      } catch (err) { alert("Couldn't move them: " + referralErr(err)); e.target.disabled = false; }
+    });
     main.querySelectorAll("[data-invite]").forEach((lbl) => {
       lbl.addEventListener("click", (e) => e.stopPropagation());
       const box = lbl.querySelector("input");
@@ -2634,7 +2664,7 @@ async function renderInquiryForm(route, seq) {
   if (seq !== renderSeq) return;
   if (rec && srcOf(rec) !== src) return navigate(`${SRC[srcOf(rec)].base}/${rec.id}`); // e.g. a notification link to the other page
   if (rec) markInquiryNotificationsRead(currentProfile.id, rec.id).then(refreshBell).catch(() => {}); // opening it counts as seeing the alert
-  const v = rec || (src === "website" ? { method: "Website", received_on: todayISO(), gih_levels: [3], source: "website" } : { method: "Phone", received_on: todayISO() });
+  const v = rec || (src === "website" ? { method: "Website", received_on: todayISO(), gih_levels: [3], source: "website" } : { method: src === "referral" ? "Referral" : "Phone", received_on: todayISO() });
   const moved = rec && rec.status === "Moved";
   const val = (k) => escapeHtml(v[k] ?? "");
   let queued = []; // files picked on a new inquiry, uploaded right after it saves
@@ -2643,8 +2673,10 @@ async function renderInquiryForm(route, seq) {
   main.innerHTML = `
     <a href="${S.base}" class="back-link">${I.back}${S.title}</a>
     <div class="page-header">
-      <div><h1>${isNew ? (src === "website" ? "New Level 3 entry" : "New Inquiry") : escapeHtml(rec.name)}${rec?.vip ? ` <span class="pill pill-vip inq-vip">${I.star}VIP</span>` : ""}</h1><p class="muted">${isNew ? (src === "website" ? "A website request to speak with us (GIH Level 3)" : "A guest who reached out to us directly") : `${src === "website" ? "Level 3 Data · " : ""}Added ${fmtDate(rec.created_at)}${rec.created_by_name ? ` by ${escapeHtml(rec.created_by_name)}` : ""}`}</p></div>
+      <div><h1>${isNew ? (src === "website" ? "New Level 3 entry" : src === "referral" ? "New Referral" : "New Inquiry") : escapeHtml(rec.name)}${rec?.vip ? ` <span class="pill pill-vip inq-vip">${I.star}VIP</span>` : ""}</h1><p class="muted">${isNew ? (src === "website" ? "A website request to speak with us (GIH Level 3)" : src === "referral" ? "A guest the client referred to us who hasn't engaged with us yet" : "A guest who reached out to us directly") : `${src === "website" ? "Level 3 Data · " : src === "referral" ? "Referral · " : rec.was_referral ? "Moved here from Referrals · " : ""}Added ${fmtDate(rec.created_at)}${rec.created_by_name ? ` by ${escapeHtml(rec.created_by_name)}` : ""}`}</p></div>
       <div class="page-actions">
+        ${!isNew && !moved && src === "referral" ? `<button class="btn" id="ref-to-inq" type="button" title="They've engaged with us: move them to Inquiries. They keep a Referral tag.">${I.undo}Move to Inquiries</button>` : ""}
+        ${!isNew && !moved && src === "direct" ? `<button class="btn" id="inq-to-ref" type="button" title="Not actively engaged with us: move them to Referrals">${I.undo}Move to Referrals</button>` : ""}
         ${!isNew && !moved ? `<button class="btn btn-primary" id="inq-move" type="button">${I.doc}Start a profile</button>` : ""}
         ${!isNew && currentProfile?.is_admin ? `<button class="btn btn-danger" id="inq-delete" type="button">${I.trash}Delete</button>` : ""}
       </div>
@@ -2779,11 +2811,11 @@ async function renderInquiryForm(route, seq) {
     const rows = [], same = [];
     for (const o of others) {
       if (em && normEmail(o.email) === em) {   // same email = same person, merged automatically
-        same.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "website" ? "Level 3 Data" : "Inquiries"} ${o.received_on ? fmtDate(o.received_on) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""}${o.status === "Moved" ? ` · <b>moved to profiles</b>` : ""}`);
+        same.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${SRC[srcOf(o)].title} ${o.received_on ? fmtDate(o.received_on) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""}${o.status === "Moved" ? ` · <b>moved to profiles</b>` : ""}`);
         continue;
       }
       const why = [n.length > 2 && normName(o.name) === n && "name", em && normEmail(o.email) === em && "email", ph && normPhone(o.phone) === ph && "phone"].filter(Boolean);
-      if (why.length) rows.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "website" ? "Level 3 Data" : "inquiry"} ${o.received_on ? fmtDate(o.received_on) : ""}${o.email ? " · " + escapeHtml(o.email) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""} <span class="muted">(same ${why.join(" and ")})</span>`);
+      if (why.length) rows.push(`<a href="${SRC[srcOf(o)].base}/${o.id}" target="_blank" rel="noopener">${escapeHtml(o.name)}</a> · ${srcOf(o) === "direct" ? "inquiry" : SRC[srcOf(o)].title} ${o.received_on ? fmtDate(o.received_on) : ""}${o.email ? " · " + escapeHtml(o.email) : ""}${o.phone ? " · " + escapeHtml(fmtPhone(o.phone)) : ""} <span class="muted">(same ${why.join(" and ")})</span>`);
     }
     if (n.length > 2) for (const p of profiles) if (normName(p.name) === n && p.id !== rec?.applicant_id) rows.push(`<a href="#/p/${p.id}" target="_blank" rel="noopener">${escapeHtml(p.name)}</a> · applicant profile${p.preferred_dealer ? " · " + escapeHtml(p.preferred_dealer) : ""} <span class="muted">(same name)</span>`);
     if (n.length > 2 && guestHits.key === n) rows.push(...meisterGuestLine(guestHits.rows.filter((m) => !(m.guest_id && linkedGuestIds.has(m.guest_id)) && m.merged_inquiry_id !== rec?.id), false, rec?.id || null));
@@ -2864,7 +2896,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091927");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091939");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -2994,25 +3026,39 @@ async function renderInquiryForm(route, seq) {
     btn.disabled = true;
     try {
       if (isNew) {
-        const created = await createInquiry({ ...f, source: src, notify_team: $("i-notify").checked }, currentProfile);
+        const created = await createInquiry({ ...f, source: src, ...(src === "referral" ? { was_referral: true } : {}), notify_team: $("i-notify").checked }, currentProfile);
         const first = $("i-notes").value.trim();
         if (first) await addInquiryNote(created.id, first, currentProfile).catch((err) => alert("Saved, but the note didn't: " + err.message));
         for (const file of queued) await uploadInquiryFile(created.id, file, currentProfile).catch((err) => alert(`Saved, but ${file.name} didn't upload: ${err.message}`));
-        toast(src === "website" ? "Saved to Level 3 Data" : "Inquiry saved");
+        toast(src === "website" ? "Saved to Level 3 Data" : src === "referral" ? "Referral saved" : "Inquiry saved");
       } else { await updateInquiry(rec.id, f, currentProfile); toast("Changes saved"); }
       navigate(S.base);
-    } catch (err) { alert("Couldn't save: " + err.message); btn.disabled = false; }
+    } catch (err) { alert("Couldn't save: " + (src === "referral" ? referralErr(err) : err.message)); btn.disabled = false; }
+  });
+
+  // Referrals <-> Inquiries: saves any edits on the form, then moves the record (notes and files go with it)
+  for (const [id, to] of [["ref-to-inq", "direct"], ["inq-to-ref", "referral"]]) $(id)?.addEventListener("click", async (e) => {
+    const f = collect();
+    if (!f.name) return alert("Add a name first.");
+    if (!confirm(`Move ${f.name} to ${SRC[to].title}?${to === "direct" ? " They keep a Referral tag so you can still tell they came from Referrals." : ""}`)) return;
+    e.currentTarget.disabled = true;
+    try {
+      await updateInquiry(rec.id, f, currentProfile);
+      await moveInquiriesTo([rec.id], to, currentProfile);
+      toast(`Moved to ${SRC[to].title}`);
+      navigate(`${SRC[to].base}/${rec.id}`);
+    } catch (err) { alert("Couldn't move: " + referralErr(err)); $(id).disabled = false; }
   });
 
   $("inq-move")?.addEventListener("click", async () => {
     const f = collect();
     if (!f.name) return alert("Add a name first.");
-    if (!confirm(`Start an applicant profile for ${f.name}? The inquiry stays on this list, marked "Profile started".`)) return;
+    if (!confirm(`Start an applicant profile for ${f.name}? The ${S.one} stays on this list, marked "Profile started".`)) return;
     const btn = $("inq-move");
     btn.disabled = true;
     try {
       // Profiles only keep name, city and state (no contact details). The notes log goes into Call Notes.
-      const fromLine = `${f.vip && f.do_not_contact ? "DO NOT CONTACT (high profile VIP, track only). " : ""}From a direct inquiry received ${fmtDate(f.received_on)} by ${f.method.toLowerCase()}${f.referred_by ? ` (referred by ${f.referred_by})` : ""}${f.vip ? `. VIP${f.ag_approved ? ", AG Approved" : ""}${f.handler ? `, handler ${f.handler}` : ""}` : ""}.`;
+      const fromLine = `${f.vip && f.do_not_contact ? "DO NOT CONTACT (high profile VIP, track only). " : ""}From ${src === "referral" ? "a referral" : rec.was_referral ? "a referral (moved to Inquiries)" : "a direct inquiry"} received ${fmtDate(f.received_on)} by ${f.method.toLowerCase()}${f.referred_by ? ` (referred by ${f.referred_by})` : ""}${f.vip ? `. VIP${f.ag_approved ? ", AG Approved" : ""}${f.handler ? `, handler ${f.handler}` : ""}` : ""}.`;
       const log = (notes.length ? notes.slice().reverse() : rec.notes ? [{ body: rec.notes, author_name: rec.created_by_name, created_at: rec.created_at }] : [])
         .map((n) => `${fmtDate(n.created_at)} ${n.author_name || ""}: ${n.body}`);
       const applicant = await createApplicant({
@@ -3021,7 +3067,7 @@ async function renderInquiryForm(route, seq) {
         call_notes: [fromLine, ...log].filter(Boolean).join("\n\n"),
         interviewed_by: currentProfile.full_name, interview_date: todayISO(),
       }, currentProfile);
-      await addChange(applicant.id, [{ field: "Profile", note: "created from a direct inquiry" }], currentProfile);
+      await addChange(applicant.id, [{ field: "Profile", note: src === "referral" || rec.was_referral ? "created from a referral" : "created from a direct inquiry" }], currentProfile);
       await updateInquiry(rec.id, { ...f, status: "Moved", applicant_id: applicant.id, moved_at: new Date().toISOString(), moved_by_name: currentProfile.full_name }, currentProfile);
       toast("Profile started");
       navigate(`#/p/${applicant.id}`);
@@ -3030,7 +3076,7 @@ async function renderInquiryForm(route, seq) {
 
   // Undo "Start a profile": the inquiry goes back to Open. Admins can also send the started profile to the Trash.
   $("inq-unmove")?.addEventListener("click", async () => {
-    if (!confirm(`Put ${rec.name} back on the open Inquiries list?`)) return;
+    if (!confirm(`Put ${rec.name} back on the open ${S.title} list?`)) return;
     let trashIt = false;
     if (rec.applicant_id && currentProfile?.is_admin) trashIt = confirm(`Also move the profile that was started for ${rec.name} to the Trash?\n\nOK = move it to the Trash (you can restore it from Account → Trash)\nCancel = keep the profile`);
     const btn = $("inq-unmove"); btn.disabled = true;
@@ -3043,10 +3089,10 @@ async function renderInquiryForm(route, seq) {
   });
 
   $("inq-delete")?.addEventListener("click", async () => {
-    if (!confirm(`Delete the inquiry from ${rec.name}? Its notes and files are deleted too. This can't be undone.${moved ? " The profile that was started stays." : ""}`)) return;
+    if (!confirm(`Delete the ${S.one} for ${rec.name}? Its notes and files are deleted too. This can't be undone.${moved ? " The profile that was started stays." : ""}`)) return;
     try {
       for (const f of files) await deleteInquiryFile(f).catch(() => {});
-      await deleteInquiry(rec.id); toast("Inquiry deleted"); navigate(S.base);
+      await deleteInquiry(rec.id); toast("Deleted"); navigate(S.base);
     } catch (err) { alert(err.message); }
   });
 }
@@ -3188,7 +3234,7 @@ async function renderL3Import(seq, pending = false) {
     try { cand = await level3Candidates([...new Set(rows.map((r) => r.email).filter(Boolean))], [...new Set(rows.map((r) => r.name).filter(Boolean))], [...new Set(rows.map((r) => r.phone).filter(Boolean))]); }
     catch (e) { body.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
     const z5 = (z) => l3Zip(z);
-    const inqDesc = (q) => `${srcOf(q) === "website" ? "Level 3 Data" : "Inquiries"}: <a href="${SRC[srcOf(q)].base}/${q.id}" target="_blank" rel="noopener">${escapeHtml(q.name)}</a>${q.received_on ? ` (${fmtDate(q.received_on)})` : ""}${(q.gih_levels || []).includes(3) ? " · already Level 3" : ""}`;
+    const inqDesc = (q) => `${SRC[srcOf(q)].title}: <a href="${SRC[srcOf(q)].base}/${q.id}" target="_blank" rel="noopener">${escapeHtml(q.name)}</a>${q.received_on ? ` (${fmtDate(q.received_on)})` : ""}${(q.gih_levels || []).includes(3) ? " · already Level 3" : ""}`;
     const guestDesc = (g) => `${g.meister_name ? `${g.meister_id ? `<a href="../crm/#/meister/${g.meister_id}" target="_blank" rel="noopener">${escapeHtml(g.meister_name)}</a>` : escapeHtml(g.meister_name)}'s Guests tab` : "A Meister's Guests tab"}: ${escapeHtml(g.name)}${g.status ? ` · ${escapeHtml(g.status)}` : ""}${g.gih_level3 ? " · already Level 3" : ""}`;
     const strong = (x, r) => (r.email && normEmail(x.email) === r.email) || (r.zip && normName(x.name) === r.key && z5(x.zip) === r.zip);
 
@@ -3198,7 +3244,7 @@ async function renderL3Import(seq, pending = false) {
     const fillFor = (r, inqList, guestList) => {
       r_ = r;
       return [
-        ...inqList.filter((q) => srcOf(q) === "direct").map((q) => ({ kind: "inquiry", id: q.id, email: r.email, zip: r.zip, phone: r.phone, fields: blanks(q, ["email", "zip", "phone"]) })),
+        ...inqList.filter((q) => srcOf(q) !== "website").map((q) => ({ kind: "inquiry", id: q.id, email: r.email, zip: r.zip, phone: r.phone, fields: blanks(q, ["email", "zip", "phone"]) })),
         ...guestList.map((g) => ({ kind: "guest", id: g.id, email: r.email, zip: r.zip, fields: blanks(g, ["email", "zip"]) })),
       ].filter((f) => f.fields.length);
     };
@@ -3214,7 +3260,7 @@ async function renderL3Import(seq, pending = false) {
 
       const sInq = cand.inquiries.filter((q) => strong(q, r)), sGuest = cand.guests.filter((g) => strong(g, r));
       if (sInq.length || sGuest.length) {
-        r.markInq = sInq.filter((q) => srcOf(q) === "direct" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
+        r.markInq = sInq.filter((q) => srcOf(q) !== "website" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
         r.markGuest = sGuest.filter((g) => !g.gih_level3).map((g) => g.id);
         r.fill = fillFor(r, sInq, sGuest);
         r.why = [...sInq.map((q) => `${normEmail(q.email) === r.email ? "Same email" : "Same name and ZIP"} · ${inqDesc(q)}`), ...sGuest.map((g) => `${normEmail(g.email) === r.email ? "Same email" : "Same name and ZIP"} · ${guestDesc(g)}`)];
@@ -3235,7 +3281,7 @@ async function renderL3Import(seq, pending = false) {
       if (d) { r.why = [`Decided in an earlier review${d.decided_by_name ? ` by ${escapeHtml(d.decided_by_name)}` : ""} (${fmtDate(d.decided_at)}): ${d.choice === "same" ? "same person" : "different person"}`, ...why]; plan.decided.push(r); continue; }
       if (why.length) {
         r.why = why; r.choice = "";
-        r.markInq = [...nInq, ...pInq].filter((q) => srcOf(q) === "direct" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
+        r.markInq = [...nInq, ...pInq].filter((q) => srcOf(q) !== "website" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
         r.markGuest = nGuest.filter((g) => !g.gih_level3).map((g) => g.id);
         r.fill = fillFor(r, [...nInq, ...pInq], nGuest);
         plan.review.push(r);
@@ -3310,7 +3356,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091927");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091939");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3397,7 +3443,7 @@ function inquiryAnalyticsHtml(everyone) {
             <a href="#/level3" class="inq-stat l3"><b>${web.length}</b><span>Level 3 Data (website)</span></a>
           </div>
           <div class="inq-map-row no-print">
-            <select id="inq-map-show"><option value="both">Inquiries + Level 3 Data (${everyone.length})</option><option value="">Inquiries only (${inqs.length})</option><option value="web">Level 3 Data only (${web.length})</option><option value="vip">VIP only (${everyone.filter((r) => r.vip).length})</option></select>
+            <select id="inq-map-show"><option value="both">Inquiries + Level 3 Data (${inqs.length + web.length})</option><option value="">Inquiries only (${inqs.length})</option><option value="web">Level 3 Data only (${web.length})</option><option value="vip">VIP only (${[...inqs, ...web].filter((r) => r.vip).length})</option></select>
             <button class="btn btn-primary" id="inq-map-btn" type="button" ${everyone.length ? "" : "disabled"}>${I.doc}Map report (PDF)</button>
           </div>
         </div>
@@ -3413,7 +3459,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091927"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091939"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3485,7 +3531,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091927");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091939");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

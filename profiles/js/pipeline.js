@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612091927";
+import { GRGT_LOGO } from "./logo.js?v=202612091939";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 export const RECS = [
@@ -89,7 +89,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   });
 
   const open = inquiries.filter((q) => q.status !== "Moved" && !q.applicant_id);
-  const direct = open.filter((q) => q.source !== "website");
+  const direct = open.filter((q) => q.source !== "website" && q.source !== "referral"); // Referrals (not engaged yet) aren't a Pipeline stage
   const directEmails = new Set(direct.map((q) => low(q.email)).filter(Boolean));
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),

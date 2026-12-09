@@ -2447,3 +2447,17 @@ notify pgrst, 'reload schema';
 -- =====================================================================
 alter table applicants add column if not exists delivery_interest text[] not null default '{}';
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- REFERRALS (Dec 2026, Logan)
+-- Guest Tracker gets a Referrals page: guests the client referred who aren't
+-- actively engaged with us yet. Same inquiries table, source = 'referral'.
+-- Moving between Referrals and Inquiries just changes source. was_referral stays
+-- true on anyone who was ever on Referrals, so after they move to Inquiries or to
+-- a profile we can still tell they came in as a referral.
+-- Safe to run twice.
+-- =====================================================================
+alter table inquiries drop constraint if exists inquiries_source_check;
+alter table inquiries add constraint inquiries_source_check check (source in ('direct','website','referral'));
+alter table inquiries add column if not exists was_referral boolean not null default false;
+notify pgrst, 'reload schema';

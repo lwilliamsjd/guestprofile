@@ -74,9 +74,10 @@ async function runSearch(q) {
   const inq = (src) => async () => data(await sb.from("inquiries")
     .select("id, name, preferred_name, email, city, state, status, received_on, source").eq("source", src)
     .or(wordFilter(ws, ["name", "preferred_name", "email", "phone", "city"])).order("received_on", { ascending: false }).limit(LIMIT))
-    .map((r) => ({ href: href("profiles", `#/${src === "website" ? "level3" : "inquiries"}/${r.id}`), tool: "profiles", title: r.name + (r.preferred_name && r.preferred_name !== r.name ? ` (${r.preferred_name})` : ""), sub: [r.email, place(r.city, r.state), r.received_on ? fmtDay(r.received_on) : ""], tag: r.status === "Moved" ? "Moved to profiles" : "" }));
+    .map((r) => ({ href: href("profiles", `#/${src === "website" ? "level3" : src === "referral" ? "referrals" : "inquiries"}/${r.id}`), tool: "profiles", title: r.name + (r.preferred_name && r.preferred_name !== r.name ? ` (${r.preferred_name})` : ""), sub: [r.email, place(r.city, r.state), r.received_on ? fmtDay(r.received_on) : ""], tag: r.status === "Moved" ? "Moved to profiles" : "" }));
   add("inquiries", "Inquiries", "Guest Tracker", inq("direct"));
   add("level3", "Level 3 Data", "Guest Tracker", inq("website"));
+  add("referrals", "Referrals", "Guest Tracker", inq("referral"));
 
   // Concierge CRM (Admin and Full access only)
   if (a.crm) {
