@@ -3,7 +3,7 @@
 // (crm/js/reportkit.js): a summary page with the pipeline map and funnel, then one page per section.
 // Landscape or portrait; the map stage and the sections are chosen in the report window's toolbar.
 import { esc, band, sectionHead, kpis, card, grid, hbars, columns, split, tiles, takeaways, empty, reportDoc, stamp, pctOf, RED } from "../../crm/js/reportkit.js?v=202612092056";
-import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612091636";
+import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612092337";
 import { STATE_NAMES } from "../../crm/js/guestmap.js?v=202612092056";
 
 export const REPORT_SECTIONS = [
@@ -44,7 +44,7 @@ export function buildAnalyticsReport(D, o, toolbar = "") {
   if (G) take.push(`<b>${G.us.all} people</b> are in the pipeline: ${G.us.app} interviewed, ${G.us.inq} in direct contact and ${G.us.l3} with a Level 3 profile not yet contacted.`);
   if (F && F[1].of) take.push(`<b>${pctOf(F[1].n, F[1].of)}%</b> have been contacted (${F[1].n}); <b>${pctOf(F[3].n, F[3].of)}%</b> of applicants are recommended, Green (${F[3].n} of ${F[3].of}).`);
   const recN = (l) => (D.g.recs.find((x) => x.label === l) || { n: 0 }).n;
-  if (n) take.push(`Of ${n} applicants, the Concierge Team recommends <b>${recN("Recommended")}</b> (Green), ${recN("Waitlist")} Waitlist (Yellow) and ${recN("Decline")} Decline (Red)${n - recN("Recommended") - recN("Waitlist") - recN("Decline") ? `; ${n - recN("Approve") - recN("Waitlist") - recN("Decline")} not assessed yet` : ""}.`);
+  if (n) take.push(`Of ${n} applicants, the Concierge Team recommends <b>${recN("Recommended")}</b> (Green), ${recN("Waitlist")} Waitlist (Yellow) and ${recN("Decline")} Decline (Red)${n - recN("Recommended") - recN("Waitlist") - recN("Decline") ? `; ${n - recN("Recommended") - recN("Waitlist") - recN("Decline")} not assessed yet` : ""}.`);
   if (n) take.push(`<b>${D.k.lfa}%</b> own or have owned an LFA and <b>${D.k.track}%</b> have track experience; the average garage holds ${D.k.garage} cars.`);
   const topUse = [...D.g.gtUse].sort((a, b) => b.n - a.n)[0];
   if (topUse && topUse.n) take.push(`Most plan to use the car for <b>${esc(topUse.label.toLowerCase())}</b> (${topUse.n} of ${n})${D.avgSplit ? `; average split ${esc(D.avgSplit)}` : ""}.`);

@@ -1,4 +1,4 @@
-import { GRGT_LOGO } from "./logo.js?v=202612091636";
+import { GRGT_LOGO } from "./logo.js?v=202612092337";
 // Outputs for an applicant:
 //  1) a plain text summary to paste into the other internal tool
 //  2) the two page Buyer Profile PDF (built as HTML, printed to PDF)
@@ -12,6 +12,8 @@ export const HPDE_LEVELS = ["None", "Beginner", "Intermediate", "Advanced", "Ins
 export const RACE_LEVELS = ["None", "Autocross / Time Attack", "Club Racer", "Pro Am", "Pro"];
 export const LFA_STATUSES = ["Owned", "Driven", "Inquired", "None"];
 export const DECISIONS = ["Approve", "Waitlist", "Decline"];
+// Concierge Recommendation: Green is stored as "Approve" but shown as Recommended (Rob, Dec 2026)
+const recWord = (v) => (v === "Approve" ? "Recommended" : v);
 export const USAGE_SPLIT = [["track", "Track / HPDE"], ["street", "Street / GT"], ["events", "Events / Shows"], ["collection", "Collection"]];
 export const CROSS_STATUSES = ["Owns", "Test driven", "Considered", "Ruled out"];
 export const TIMING_FLEX = ["Firm", "±1 quarter", "±2 quarters", "Open"];
@@ -244,7 +246,7 @@ function fullText(a) {
   if (buyer.length) out.push("", "BUYER PROFILE", ...buyer);
 
   const asmt = [
-    line("Concierge Recommendation", a.concierge_rec),
+    line("Concierge Recommendation", recWord(a.concierge_rec)),
     line("Assessment", a.assessment),
     line("Strengths", linesOf(a.strengths).join("; ")),
     line("Flags", linesOf(a.concerns).join("; ")),
@@ -299,7 +301,7 @@ function compactText(a) {
     crossText(a) ? `Cross shopping: ${crossText(a)}` : null,
   ].filter(Boolean);
   if (buyer.length) parts.push(`Buyer: ${buyer.join("; ")}.`);
-  if (has(a.concierge_rec)) parts.push(`Concierge rec: ${a.concierge_rec}${has(a.assessment) ? `. ${flat(a.assessment)}` : ""}.`);
+  if (has(a.concierge_rec)) parts.push(`Concierge rec: ${recWord(a.concierge_rec)}${has(a.assessment) ? `. ${flat(a.assessment)}` : ""}.`);
   return parts.join(" ").replace(/\.\./g, ".");
 }
 
