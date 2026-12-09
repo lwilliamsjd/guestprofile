@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612092048";
+import { supabase } from "./supabase-client.js?v=202612092056";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -98,7 +98,8 @@ export async function getApplicant(id) {
 }
 // ME List on applicants needs the APPLICANT ME LIST SQL
 const meErr = (error) => (/me_list/.test(error.message || "") ? new Error("Run the APPLICANT ME LIST SQL in Supabase first to save ME List.")
-  : /delivery_interest/.test(error.message || "") ? new Error("Run the DELIVERY INTEREST SQL in Supabase first to save Delivery Interest.") : error);
+  : /delivery_interest/.test(error.message || "") ? new Error("Run the DELIVERY INTEREST SQL in Supabase first to save Delivery Interest.")
+  : /future_gr_lead/.test(error.message || "") ? new Error("Run the FUTURE GR LEAD SQL in Supabase first to save Future GR Lead.") : error);
 // Inquiry tags (ME List, LFA Owner, AG Approved, Do Not Contact) from the inquiries moved to this profile, for the PDF
 export async function applicantInquiryTags(applicantId) {
   const { data, error } = await supabase.from("inquiries").select("*").eq("applicant_id", applicantId);

@@ -2706,3 +2706,12 @@ drop trigger if exists inquiries_referral_l3_move on inquiries;
 create trigger inquiries_referral_l3_move before update of gih3_batch, gih_levels on inquiries
   for each row execute procedure public.inquiries_referral_l3_move();
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- FUTURE GR LEAD (Dec 2026, Logan)
+-- A Future GR Lead toggle in the Concierge Assessment section of an applicant profile. Shown on
+-- page 2 of the Buyer Profile PDF as a checkbox beside the assessment bar.
+-- Safe to run more than once.
+-- ============================================================
+alter table applicants add column if not exists future_gr_lead boolean not null default false;
+notify pgrst, 'reload schema';

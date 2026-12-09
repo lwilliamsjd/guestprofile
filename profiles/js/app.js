@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612092048";
+} from "./api.js?v=202612092056";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612092048";
-import { SUPABASE_URL } from "./config.js?v=202612092048";
-import { supabase } from "./supabase-client.js?v=202612092048";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612092048";
+} from "./outputs.js?v=202612092056";
+import { SUPABASE_URL } from "./config.js?v=202612092056";
+import { supabase } from "./supabase-client.js?v=202612092056";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612092056";
 
 const app = document.getElementById("app");
 
@@ -142,7 +142,7 @@ const FIELD_LABELS = {
   years_on_track: "Years on Track", track_days: "Track Days", race_series: "Racing Series", driver_style: "Raw Numbers vs Experience", driver_style_note: "Driver Style Note",
   lfa_status: "LFA Experience", lfa_note: "LFA Note", toyota_history: "Toyota / Lexus History", past_cars: "Significant Past Cars",
   usage_split: "Intended Usage", usage_note: "Intended Usage Note", target_quarter: "Target Quarter", timing_flex: "Timing Flexibility", timing_note: "Timing Note", delivery_interest: "Delivery Interest",
-  spec_tags: "Spec Considerations", cross_shop: "Cross Shopping", concierge_rec: "Concierge Recommendation", assessment: "Concierge Assessment", strengths: "Strengths", concerns: "Flags", hpde_level: "HPDE Level", hpde_experience: "HPDE Experience", race_level: "Race Level", race_experience: "Race Experience",
+  spec_tags: "Spec Considerations", cross_shop: "Cross Shopping", concierge_rec: "Concierge Recommendation", future_gr_lead: "Future GR Lead", assessment: "Concierge Assessment", strengths: "Strengths", concerns: "Flags", hpde_level: "HPDE Level", hpde_experience: "HPDE Experience", race_level: "Race Level", race_experience: "Race Experience",
   key_events: "Key Events", garage: "Current Garage",
   previous_toyota_lexus: "Previous Toyota / Lexus", has_flips: "Recent Flips", recent_flips: "Recent Flips Detail", timing: "Timing",
   gt_usage: "Planned GR GT Use", spec_consideration: "Spec Consideration (older notes)", intended_use: "Why the GR GT",
@@ -200,7 +200,7 @@ const TEXT_FIELDS = [
 const NUM_FIELDS = ["years_on_track", "track_days", "driver_style"];
 // Delivery Interest on the profile (Logan, Dec 2026); shown on page 1 of the Buyer Profile PDF
 const DELIVERY_INTEREST = ["Japan/Fuji Experience", "Track Experience", "GREC", "Custom Delivery"];
-const BOOL_FIELDS = ["vip", "me_list", "needs_followup", "code_phrase", "launch_edition"];
+const BOOL_FIELDS = ["vip", "me_list", "needs_followup", "code_phrase", "launch_edition", "future_gr_lead"];
 
 const blankCar = () => ({ year: "", make: "", model: "", vehicle: "", usage: [], miles: "", acquired: "", use_note: "" });
 function blankApplicant() {
@@ -216,7 +216,7 @@ function blankApplicant() {
     toyota_history: [], past_cars: [],
     timing: "", spec_consideration: "", intended_use: "", gt_usage: [],
     usage_split: null, usage_note: "", target_quarter: "", timing_flex: "", timing_note: "", spec_tags: [], cross_shop: [],
-    concierge_rec: "", assessment: "", strengths: "", concerns: "",
+    concierge_rec: "", assessment: "", strengths: "", concerns: "", future_gr_lead: false,
     hpde_level: "", race_level: "", has_flips: null, allocation: "Pending",
     call_notes: "", needs_followup: false, followup_note: "",
     bio_short: "", persona_left: "", persona_center: "", persona_right: "", code_phrase: false, launch_edition: false,
@@ -967,7 +967,7 @@ async function renderEditor(route, seq) {
           <header><div><div class="sec-kicker">06</div><h2>${I.check}Concierge Assessment</h2></div></header>
           <div class="form-grid">
             ${field("concierge_rec", "Concierge Recommendation", { type: "select", options: DECISIONS })}
-            <div></div>
+            <div style="align-self:end">${toggle("future_gr_lead", "Future GR Lead", "Checkbox beside the assessment bar on the PDF")}</div>
             ${field("assessment", "Assessment", { type: "textarea", rows: 3, span: true, ph: "Two or three sentences for leadership on why they're a fit (or not).", after: `<div class="field-foot${(a.assessment || "").length > ASMT_FITS ? " over" : ""}" id="asmt-count">${asmtCount()}</div>` })}
             ${field("strengths", "Strengths", { type: "textarea", rows: 3, hint: "(one per line, shown with +)", ph: "Average hold of 4.9 yrs; no sale inside 3 yrs" })}
             ${field("concerns", "Flags", { type: "textarea", rows: 3, hint: "(one per line, shown with !)", ph: "Confirm preferred dealer is GR GT certified" })}
@@ -1287,6 +1287,7 @@ async function renderEditor(route, seq) {
     BOOL_FIELDS.forEach((k) => (payload[k] = !!a[k]));
     // ME List needs the APPLICANT ME LIST SQL; until it has run, leave it out unless someone ticks it
     if (!(record && "me_list" in record) && !a.me_list) delete payload.me_list;
+    if (!(record && "future_gr_lead" in record) && !a.future_gr_lead) delete payload.future_gr_lead; // until the FUTURE GR LEAD SQL is run
     payload.gt_usage = Array.isArray(a.gt_usage) ? a.gt_usage : [];
     payload.has_flips = a.has_flips === true || a.has_flips === false ? a.has_flips : null;
     payload.allocation = a.allocation || "Pending";
@@ -1777,7 +1778,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612092048"), import("./pipelinemap.js?v=202612092048")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612092056"), import("./pipelinemap.js?v=202612092056")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2927,7 +2928,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092048");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092056");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3274,7 +3275,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092048");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092056");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3566,7 +3567,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092048");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092056");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3670,7 +3671,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612092048"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612092056"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3742,7 +3743,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612092048");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612092056");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

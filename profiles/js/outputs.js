@@ -1,4 +1,4 @@
-import { GRGT_LOGO } from "./logo.js?v=202612092048";
+import { GRGT_LOGO } from "./logo.js?v=202612092056";
 // Outputs for an applicant:
 //  1) a plain text summary to paste into the other internal tool
 //  2) the two page Buyer Profile PDF (built as HTML, printed to PDF)
@@ -599,7 +599,7 @@ export function buildPersonaHtml(a, opts = {}) {
     </div>
     <div class="bottom">
       <div class="asmt">
-        <h3>CONCIERGE ASSESSMENT${recBadge("rec-lg")}</h3>
+        <h3>CONCIERGE ASSESSMENT${recBadge("rec-lg")}<span class="grlead ${a.future_gr_lead ? "on" : ""}"><i>${a.future_gr_lead ? "✓" : ""}</i>FUTURE GR LEAD</span></h3>
         <div class="fit" data-fit="Concierge assessment">
           ${has(a.assessment) ? `<p>${e(a.assessment)}</p>` : `<div class="none light">Not written yet</div>`}
           <ul class="pm">${linesOf(a.strengths).map((x) => `<li><i class="plus">+</i>${e(x)}</li>`).join("")}${linesOf(a.concerns).map((x) => `<li><i class="flag">!</i>${e(x)}</li>`).join("")}</ul>
@@ -879,6 +879,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 .dlv div.on i { background: #eb0a1e; border-color: #eb0a1e; color: #fff; }
 .dlv b { font: 700 12.5px/1.1 "Barlow Condensed"; letter-spacing: .08em; }
 .dlv-none { margin-top: 8px; }
+.grlead { display: inline-flex; align-items: center; gap: 6px; margin-left: 16px; vertical-align: middle; font: 700 11px/1 "Barlow Condensed"; letter-spacing: .1em; color: #9a9aa2; }
+.grlead.on { color: #111; }
+.grlead i { width: 13px; height: 13px; border: 1.5px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 10px; }
+.grlead.on i { background: #eb0a1e; border-color: #eb0a1e; color: #fff; }
 .sign { display: grid; grid-template-columns: 1.4fr 1fr; gap: 22px 22px; }
 .sign span { border-bottom: 1px solid #111; padding-top: 22px; font: 600 8px "Barlow Condensed"; letter-spacing: .14em; color: #5c5c64; }
 
