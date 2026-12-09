@@ -2624,3 +2624,50 @@ revoke execute on function public.merge_inquiries(uuid, uuid) from anon;
 revoke execute on function public.unmerge_inquiry(uuid) from anon;
 revoke execute on function public.inquiry_email_siblings() from anon;
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- REFERRALS IMPORT (Dec 2026, Logan)
+-- Import Excel on the Referrals page: the client sends lists all through the program.
+-- Each import is logged in its own table (so it never blocks undoing a Level 3 import),
+-- and the most recent one can be undone by the person who ran it or an admin.
+-- Undo removes what it added that is still on Referrals; anyone moved to Inquiries
+-- or to a profile since is kept.
+-- Safe to run twice.
+-- =====================================================================
+create table if not exists referral_imports (
+  id uuid primary key,
+  file_name text,
+  imported_at timestamptz not null default now(),
+  imported_by uuid references auth.users(id) default auth.uid(),
+  imported_by_name text,
+  added int not null default 0,
+  skipped int not null default 0,
+  undone_at timestamptz
+);
+alter table referral_imports enable row level security;
+drop policy if exists referral_imports_select on referral_imports;
+create policy referral_imports_select on referral_imports for select to authenticated using (true);
+drop policy if exists referral_imports_insert on referral_imports;
+create policy referral_imports_insert on referral_imports for insert to authenticated with check (imported_by = auth.uid());
+
+create or replace function public.undo_referral_import(p_batch uuid)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v_latest uuid; v_owner uuid; v_paths text[]; v_deleted int; v_kept int;
+begin
+  select id, imported_by into v_latest, v_owner from referral_imports where undone_at is null order by imported_at desc limit 1;
+  if v_latest is null or v_latest <> p_batch then raise exception 'Only the most recent import can be undone'; end if;
+  if not (public.is_admin() or v_owner = auth.uid()) then raise exception 'Only the person who ran this import, or an admin, can undo it'; end if;
+  perform set_config('app.same_email_sync', '1', true);  -- undo exactly what the import did, without re-syncing
+  select coalesce(array_agg(f.path), '{}') into v_paths from inquiry_files f join inquiries i on i.id = f.inquiry_id
+    where i.import_batch = p_batch and i.source = 'referral' and i.status <> 'Moved';
+  select count(*) into v_kept from inquiries where import_batch = p_batch and not (source = 'referral' and status <> 'Moved');
+  delete from inquiries where import_batch = p_batch and source = 'referral' and status <> 'Moved';
+  get diagnostics v_deleted = row_count;
+  update inquiries set import_batch = null where import_batch = p_batch;
+  update referral_imports set undone_at = now() where id = p_batch;
+  perform set_config('app.same_email_sync', '', true);
+  return json_build_object('deleted', v_deleted, 'kept', v_kept, 'paths', v_paths);
+end $$;
+revoke execute on function public.undo_referral_import(uuid) from anon;
+notify pgrst, 'reload schema';

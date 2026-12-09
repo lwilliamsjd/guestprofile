@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612091945";
+import { supabase } from "./supabase-client.js?v=202612091954";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -382,6 +382,21 @@ export async function level3Mark(batch, inquiryIds, guestIds, fill = []) {
 export async function logInquiryImport(row) {
   const { error } = await supabase.from("inquiry_imports").insert(row);
   if (error) throw error;
+}
+// Referrals Excel imports keep their own log, so they never get in the way of undoing a Level 3 import.
+export async function logReferralImport(row) {
+  const { error } = await supabase.from("referral_imports").insert(row);
+  if (error) throw error;
+}
+export async function latestReferralImport() {
+  const { data, error } = await supabase.from("referral_imports").select("*").is("undone_at", null).order("imported_at", { ascending: false }).limit(1);
+  return error ? null : data?.[0] || null;
+}
+export async function undoReferralImport(batch) {
+  const { data, error } = await supabase.rpc("undo_referral_import", { p_batch: batch });
+  if (error) throw new Error(/undo_referral_import/i.test(error.message) && /exist|find/i.test(error.message) ? "Run the REFERRALS IMPORT SQL in Supabase first." : error.message);
+  if (data?.paths?.length) await supabase.storage.from("inquiry-files").remove(data.paths).catch(() => {});
+  return data || { deleted: 0, kept: 0 };
 }
 export async function latestImportLog() {
   const { data, error } = await supabase.from("inquiry_imports").select("*").is("undone_at", null).order("imported_at", { ascending: false }).limit(1);

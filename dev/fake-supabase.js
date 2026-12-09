@@ -108,6 +108,7 @@ function rpc(name, a) {
     if (!i.email && g.email) i.email = g.email; if (!i.zip && g.zip) i.zip = g.zip;
     save(d); return { data: r, error: null };
   }
+  if (name === "undo_referral_import") { const inq = d.inquiries || []; const gone = inq.filter((q) => q.import_batch === a.p_batch && q.source === "referral" && q.status !== "Moved"); d.inquiries = inq.filter((q) => !gone.includes(q)); d.inquiries.forEach((q) => { if (q.import_batch === a.p_batch) q.import_batch = null; }); (d.referral_imports || []).forEach((r) => { if (r.id === a.p_batch) r.undone_at = new Date().toISOString(); }); save(d); return { data: { deleted: gone.length, kept: 0, paths: [] }, error: null }; }
   if (name === "inquiry_email_siblings") { const out = []; const inq = d.inquiries || []; const lo = (x) => String(x || "").toLowerCase(); for (const a2 of inq) for (const b2 of inq) { if (a2.id === b2.id) continue; const se = !!a2.email && lo(a2.email) === lo(b2.email), hand = (a2.merged_into || a2.id) === (b2.merged_into || b2.id); if (se || hand) out.push({ inquiry_id: a2.id, sibling_id: b2.id, sibling_source: b2.source || "direct", sibling_name: b2.name, same_email: se, merged_by_name: a2.merged_into === b2.id ? a2.merged_by_name : b2.merged_into === a2.id ? b2.merged_by_name : null }); } return { data: out, error: null }; }
   // MERGE TWO ENTRIES BY HAND (the real one also keeps GIH 3, invite, ZIP, phone and moved status in step)
   if (name === "merge_inquiries") {
