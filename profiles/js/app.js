@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612091954";
+} from "./api.js?v=202612092002";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612091954";
-import { SUPABASE_URL } from "./config.js?v=202612091954";
-import { supabase } from "./supabase-client.js?v=202612091954";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612091954";
+} from "./outputs.js?v=202612092002";
+import { SUPABASE_URL } from "./config.js?v=202612092002";
+import { supabase } from "./supabase-client.js?v=202612092002";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612092002";
 
 const app = document.getElementById("app");
 
@@ -1773,7 +1773,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612091954"), import("./pipelinemap.js?v=202612091954")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612092002"), import("./pipelinemap.js?v=202612092002")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2571,6 +2571,7 @@ async function renderInquiries(seq, src = "direct") {
               <td><div class="cell-name">${escapeHtml(r.name)}${gihText(r.gih_levels) ? ` <span class="pill inq-gih ${isL3(r) ? "l3" : ""}" ${isL3(r) ? `title="Reached GIH Level 3: ready for next steps"` : ""}>${isL3(r) ? I.check : ""}${gihText(r.gih_levels)}</span>` : ""}${ownInvite(r, linksOf(r)) ? "" : inviteTag(linksOf(r), r)}</div>
                 <div class="cell-sub muted">${escapeHtml([r.email, fmtPhone(r.phone)].filter(Boolean).join(" · "))}</div>
                 ${ownInvite(r, linksOf(r)) ? `<div>${inviteBox(r, "sm")}</div>` : ""}
+                ${r.l3_moved_at ? `<div class="inq-auto" title="This referral showed up in a Level 3 upload, so it moved here from Referrals automatically">${I.check}Reached Level 3: moved from Referrals · ${fmtDate(r.l3_moved_at)}</div>` : ""}
                 ${r.gih3_added_at ? `<div class="inq-auto" title="This guest showed up in the website Level 3 export, so GIH Level 3 was added automatically">${I.check}GIH 3 added by Level 3 import · ${fmtDate(r.gih3_added_at)}</div>` : ""}
                 ${sibLine(r)}${dup?.size ? `<div class="inq-dup" title="Another inquiry has the same ${[...dup].join(", ")}">${I.warn}Possible duplicate (same ${[...dup].join(", ")})</div>` : ""}${mergedLine(linksOf(r)) || meisterGuestLine(mgOf(r), true)}</td>
               <td><span class="pill pill-method m-${(r.method || "Other").toLowerCase()}">${escapeHtml(r.method || "Other")}</span>${r.method === "Referral" && r.referred_by ? `<div class="cell-sub muted">from ${escapeHtml(r.referred_by)}</div>` : ""}</td>
@@ -2677,7 +2678,7 @@ async function renderInquiryForm(route, seq) {
   main.innerHTML = `
     <a href="${S.base}" class="back-link">${I.back}${S.title}</a>
     <div class="page-header">
-      <div><h1>${isNew ? (src === "website" ? "New Level 3 entry" : src === "referral" ? "New Referral" : "New Inquiry") : escapeHtml(rec.name)}${rec?.vip ? ` <span class="pill pill-vip inq-vip">${I.star}VIP</span>` : ""}</h1><p class="muted">${isNew ? (src === "website" ? "A website request to speak with us (GIH Level 3)" : src === "referral" ? "A guest the client referred to us who hasn't engaged with us yet" : "A guest who reached out to us directly") : `${src === "website" ? "Level 3 Data · " : src === "referral" ? "Referral · " : rec.was_referral ? "Moved here from Referrals · " : ""}Added ${fmtDate(rec.created_at)}${rec.created_by_name ? ` by ${escapeHtml(rec.created_by_name)}` : ""}`}</p></div>
+      <div><h1>${isNew ? (src === "website" ? "New Level 3 entry" : src === "referral" ? "New Referral" : "New Inquiry") : escapeHtml(rec.name)}${rec?.vip ? ` <span class="pill pill-vip inq-vip">${I.star}VIP</span>` : ""}</h1><p class="muted">${isNew ? (src === "website" ? "A website request to speak with us (GIH Level 3)" : src === "referral" ? "A guest the client referred to us who hasn't engaged with us yet" : "A guest who reached out to us directly") : `${src === "website" ? "Level 3 Data · " : src === "referral" ? "Referral · " : rec.l3_moved_at ? `Moved here from Referrals when they reached Level 3, ${escapeHtml(fmtWhen(rec.l3_moved_at))} · ` : rec.was_referral ? "Moved here from Referrals · " : ""}Added ${fmtDate(rec.created_at)}${rec.created_by_name ? ` by ${escapeHtml(rec.created_by_name)}` : ""}`}</p></div>
       <div class="page-actions">
         ${!isNew && !moved && src === "referral" ? `<button class="btn" id="ref-to-inq" type="button" title="They've engaged with us: move them to Inquiries. They keep a Referral tag.">${I.undo}Move to Inquiries</button>` : ""}
         ${!isNew && !moved && src === "direct" ? `<button class="btn" id="inq-to-ref" type="button" title="Not actively engaged with us: move them to Referrals">${I.undo}Move to Referrals</button>` : ""}
@@ -2922,7 +2923,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091954");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092002");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3269,7 +3270,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091954");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092002");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3464,6 +3465,7 @@ async function renderL3Import(seq, pending = false) {
       const sInq = cand.inquiries.filter((q) => strong(q, r)), sGuest = cand.guests.filter((g) => strong(g, r));
       if (sInq.length || sGuest.length) {
         r.markInq = sInq.filter((q) => srcOf(q) !== "website" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
+        r.markRef = sInq.filter((q) => srcOf(q) === "referral" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
         r.markGuest = sGuest.filter((g) => !g.gih_level3).map((g) => g.id);
         r.fill = fillFor(r, sInq, sGuest);
         r.why = [...sInq.map((q) => `${normEmail(q.email) === r.email ? "Same email" : "Same name and ZIP"} · ${inqDesc(q)}`), ...sGuest.map((g) => `${normEmail(g.email) === r.email ? "Same email" : "Same name and ZIP"} · ${guestDesc(g)}`)];
@@ -3485,6 +3487,7 @@ async function renderL3Import(seq, pending = false) {
       if (why.length) {
         r.why = why; r.choice = "";
         r.markInq = [...nInq, ...pInq].filter((q) => srcOf(q) !== "website" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
+        r.markRef = [...nInq, ...pInq].filter((q) => srcOf(q) === "referral" && !(q.gih_levels || []).includes(3)).map((q) => q.id);
         r.markGuest = nGuest.filter((g) => !g.gih_level3).map((g) => g.id);
         r.fill = fillFor(r, [...nInq, ...pInq], nGuest);
         plan.review.push(r);
@@ -3524,7 +3527,7 @@ async function renderL3Import(seq, pending = false) {
         <div class="l3-tile skip"><b>${nSkipped}</b><span>Already Level 3${plan.decided.length ? ", decided earlier" : ""} or repeated, skipped</span></div>
         ${plan.bad.length ? `<div class="l3-tile bad"><b>${plan.bad.length}</b><span>Can't import (no name)</span></div>` : ""}
       </div>
-      ${result ? `<div class="banner inq-moved-banner">${I.check}<span><b>${result.added} ${result.added === 1 ? "guest" : "guests"} added to Level 3 Data, ${result.marked} existing ${result.marked === 1 ? "record" : "records"} marked GIH 3${result.filled ? `, missing contact info filled on ${result.filled}` : ""}.</b> ${result.skipped} skipped${result.undecided ? `, ${result.undecided} left undecided${handoffId ? ": they stay saved, so you or a teammate can finish them later with Review Sales Dashboard list on Level 3 Data" : ""}` : ""}.</span><span class="inq-moved-actions">${lastBatch ? `<button class="btn btn-sm" id="l3-undo-now">${I.undo}Undo this import</button>` : ""}<button class="btn btn-sm" id="l3-report">${I.excel}Download report</button><a class="btn btn-sm btn-primary" href="#/level3">Open Level 3 Data</a></span></div>`
+      ${result ? `<div class="banner inq-moved-banner">${I.check}<span><b>${result.added} ${result.added === 1 ? "guest" : "guests"} added to Level 3 Data, ${result.marked} existing ${result.marked === 1 ? "record" : "records"} marked GIH 3${result.filled ? `, missing contact info filled on ${result.filled}` : ""}${result.movedRefs ? `, ${result.movedRefs} ${result.movedRefs === 1 ? "referral" : "referrals"} moved to Inquiries` : ""}.</b> ${result.skipped} skipped${result.undecided ? `, ${result.undecided} left undecided${handoffId ? ": they stay saved, so you or a teammate can finish them later with Review Sales Dashboard list on Level 3 Data" : ""}` : ""}.</span><span class="inq-moved-actions">${lastBatch ? `<button class="btn btn-sm" id="l3-undo-now">${I.undo}Undo this import</button>` : ""}<button class="btn btn-sm" id="l3-report">${I.excel}Download report</button><a class="btn btn-sm btn-primary" href="#/level3">Open Level 3 Data</a></span></div>`
         : `<div class="l3-actions"><button class="btn btn-primary" id="l3-go" ${nAdd || nMark || nChoices ? "" : "disabled"}>${I.upload}${nAdd || nMark || !nChoices ? `Import: add ${nAdd}, mark ${nMark}` : `Save ${nChoices} ${nChoices === 1 ? "choice" : "choices"}`}</button><button class="btn" id="l3-report">${I.excel}Download report</button>${undecided ? `<span class="muted">${undecided} in review ${undecided === 1 ? "has" : "have"} no choice yet and will be left out${handoffId ? " for now (they stay saved for later)" : ""}.</span>` : ""}</div>`}
       ${plan.review.length ? `<div class="sec-kicker inq-kicker">Need your review <span class="muted">Same name (or phone) but not the same email or ZIP. Pick one for each.</span></div>
         <div class="table-wrap"><table class="crm-table l3-table">${head("Your call", "Matches")}<tbody>${plan.review.map(reviewRow).join("")}</tbody></table></div>` : ""}
@@ -3559,7 +3562,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612091954");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612092002");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3591,8 +3594,9 @@ async function renderL3Import(seq, pending = false) {
         try { await saveLevel3Decisions([...new Map(keep.map((k) => [k.key, k])).values()]); if (!undecided) await finishLevel3Handoff(handoffId, changes ? batch : null, currentProfile); }
         catch (e) { toast("Imported, but the review choices couldn't be saved for later: " + e.message); }
       }
-      result = { added: saved.length, marked: markedN, filled: m?.filled || 0, skipped, undecided };
-      toast(`Imported: ${saved.length} added, ${markedN} marked GIH 3`);
+      const movedRefs = changes ? new Set(marks.flatMap((r) => r.markRef || [])).size : 0;
+      result = { added: saved.length, marked: markedN, filled: m?.filled || 0, skipped, undecided, movedRefs };
+      toast(`Imported: ${saved.length} added, ${markedN} marked GIH 3${movedRefs ? `, ${movedRefs} moved from Referrals to Inquiries` : ""}`);
       draw();
     } catch (e) {
       alert("Import stopped: " + e.message + "\n\nAnything already saved can be removed with Undo last import on the Level 3 Data page, or import the file again: people already added are matched by email and skipped.");
@@ -3662,7 +3666,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612091954"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612092002"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3734,7 +3738,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612091954");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612092002");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

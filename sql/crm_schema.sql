@@ -2671,3 +2671,38 @@ begin
 end $$;
 revoke execute on function public.undo_referral_import(uuid) from anon;
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- REFERRALS REACHING LEVEL 3 (Dec 2026, Logan)
+-- When a Level 3 Data upload marks a referral GIH Level 3 (a sure match, a review
+-- "Same person", or the same email / merged sync from a new Level 3 entry), the
+-- referral moves to Inquiries on its own, with the time it moved (l3_moved_at).
+-- It keeps was_referral, so it still shows the Referral tag.
+-- Undoing that Level 3 import puts it back on Referrals.
+-- Only Level 3 uploads do this (they set gih3_batch); ticking GIH 3 by hand does not.
+-- Safe to run twice.
+-- =====================================================================
+alter table inquiries add column if not exists l3_moved_at timestamptz;
+alter table inquiries add column if not exists l3_moved_batch uuid;
+
+create or replace function public.inquiries_referral_l3_move()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.source = 'referral' and new.gih3_batch is not null
+     and new.gih3_batch is distinct from old.gih3_batch and 3 = any(coalesce(new.gih_levels, '{}')) then
+    new.source := 'direct';
+    new.was_referral := true;
+    new.l3_moved_at := now();
+    new.l3_moved_batch := new.gih3_batch;
+  elsif new.source = 'direct' and old.l3_moved_batch is not null and old.gih3_batch = old.l3_moved_batch
+     and new.gih3_batch is null then   -- that Level 3 import was undone
+    new.source := 'referral';
+    new.l3_moved_at := null;
+    new.l3_moved_batch := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists inquiries_referral_l3_move on inquiries;
+create trigger inquiries_referral_l3_move before update of gih3_batch, gih_levels on inquiries
+  for each row execute procedure public.inquiries_referral_l3_move();
+notify pgrst, 'reload schema';
