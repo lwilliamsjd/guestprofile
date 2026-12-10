@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612101502";
+} from "./api.js?v=202612101559";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612101502";
-import { SUPABASE_URL } from "./config.js?v=202612101502";
-import { supabase } from "./supabase-client.js?v=202612101502";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612101502";
+} from "./outputs.js?v=202612101559";
+import { SUPABASE_URL } from "./config.js?v=202612101559";
+import { supabase } from "./supabase-client.js?v=202612101559";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612101559";
 
 const app = document.getElementById("app");
 
@@ -1235,7 +1235,9 @@ async function renderEditor(route, seq) {
   function updateProgress() {
     SECTIONS.forEach((s) => {
       const el = main.querySelector(`[data-done="${s.id}"]`);
-      if (el) el.innerHTML = s.check(a) ? I.check : "";
+      if (!el) return;
+      const on = s.check(a) ? "1" : "";
+      if (el.dataset.on !== on) { el.dataset.on = on; el.innerHTML = on ? I.check : ""; } // only touch the page when a tick changes
     });
   }
   main.querySelectorAll("[data-sec]").forEach((l) => l.addEventListener("click", () => {
@@ -1253,14 +1255,16 @@ async function renderEditor(route, seq) {
   updateProgress();
 
   // ----- dirty tracking + local safety copy -----
-  let draftTimer, dirtySince = 0, lastEditAt = 0;
+  let draftTimer, progressTimer, dirtySince = 0, lastEditAt = 0;
   function markDirty() {
     if (!edDirty) dirtySince = Date.now();
     lastEditAt = Date.now();
     setDirty(true);
-    saveState.className = "save-state dirty";
-    saveState.lastElementChild.textContent = "Unsaved changes";
-    updateProgress();
+    // typing calls this on every key: only change the page when something actually changes
+    if (saveState.className !== "save-state dirty") saveState.className = "save-state dirty";
+    if (saveState.lastElementChild.textContent !== "Unsaved changes") saveState.lastElementChild.textContent = "Unsaved changes";
+    clearTimeout(progressTimer);
+    progressTimer = setTimeout(updateProgress, 250);
     clearTimeout(draftTimer);
     draftTimer = setTimeout(() => store.set(draftKey, { savedAt: new Date().toISOString(), data: a }), 400);
   }
@@ -1511,6 +1515,7 @@ async function renderEditor(route, seq) {
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("visibilitychange", onHidden);
     clearInterval(autoTimer);
+    clearTimeout(progressTimer);
     spy.disconnect();
   };
   pageCleanup = cleanup;
@@ -1781,7 +1786,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612101502"), import("./pipelinemap.js?v=202612101502")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612101559"), import("./pipelinemap.js?v=202612101559")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2078,7 +2083,7 @@ async function renderAnalytics(seq) {
     // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
     main.querySelector("#an-print").addEventListener("click", async () => {
       let AR, KIT;
-      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612101502"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612101559"), import("../../crm/js/reportkit.js?v=202612092056")]); }
       catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
       const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
       const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
@@ -2965,7 +2970,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612101502");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612101559");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3312,7 +3317,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612101502");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612101559");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3604,7 +3609,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612101502");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612101559");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3708,7 +3713,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612101502"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612101559"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3780,7 +3785,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612101502");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612101559");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

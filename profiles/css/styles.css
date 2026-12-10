@@ -176,7 +176,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .editor-bar {
   position: sticky; top: 61px; z-index: 15;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  background: rgba(10,10,11,.92); backdrop-filter: blur(8px);
+  background: rgb(10,10,11);
   padding: 12px 0; margin: -12px 0 16px; border-bottom: 1px solid var(--border);
 }
 .editor-title { display: flex; align-items: center; gap: 14px; min-width: 0; }

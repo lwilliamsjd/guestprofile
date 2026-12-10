@@ -3,7 +3,7 @@
 // (crm/js/reportkit.js): a summary page with the pipeline map and funnel, then one page per section.
 // Landscape or portrait; the map stage and the sections are chosen in the report window's toolbar.
 import { esc, band, sectionHead, kpis, card, grid, hbars, columns, split, tiles, takeaways, empty, reportDoc, stamp, pctOf, RED } from "../../crm/js/reportkit.js?v=202612092056";
-import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612101502";
+import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612101559";
 import { STATE_NAMES } from "../../crm/js/guestmap.js?v=202612092056";
 
 export const REPORT_SECTIONS = [
