@@ -2,7 +2,7 @@
 // footer of the Pipeline and Sales Dashboard reports): white letter pages, a black header band with the
 // GR GT logo and a red rule, small caps section labels, light cards, simple bar charts, and a footer
 // with the title, date, who made it and the page number. Plain strings, no framework.
-import { GRGT_LOGO } from "../../profiles/js/logo.js?v=202612101559";
+import { GRGT_LOGO } from "../../profiles/js/logo.js?v=202612101529";
 
 export { GRGT_LOGO };
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,8 +63,23 @@ export function reportDoc({ title, orient = "landscape", pages, by = "", generat
   const body = pages.map((p, i) => `<section class="page">${p}<footer class="ft"><span>${esc(title)} · ${esc(generated)}${by ? ` · ${esc(by)}` : ""}${note ? ` · ${esc(note)}` : ""}</span><span>Page ${i + 1} of ${N}</span></footer></section>`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)} ${new Date().toISOString().slice(0, 10)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<style>${reportCss(orient)}${extraCss}</style></head><body>${toolbar}<main>${body}</main></body></html>`;
+<style>${reportCss(orient)}${extraCss}</style></head><body>${toolbar}<main>${body}</main><script>${FIT_SCRIPT}</script></body></html>`;
 }
+
+// Safety net in every report: text in a card that doesn't fit (takeaway bullets, bar labels) is made a
+// little smaller, down to 8.5px, instead of being cut off; runs again once the web font has loaded.
+const FIT_SCRIPT = `
+window.fitReport = function () {
+  document.querySelectorAll(".c .cbody").forEach(function (b) {
+    var over = function () { return b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1; };
+    if (!over()) return;
+    var t = b.querySelectorAll(".take, .hb, .sl, .t, .tl");
+    for (var fs = 10.5; fs >= 8.5 && over(); fs -= 0.5) t.forEach(function (x) { x.style.fontSize = fs + "px"; x.style.lineHeight = "1.35"; });
+  });
+};
+window.fitReport();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(window.fitReport);
+window.addEventListener("beforeprint", window.fitReport);`;
 
 // Opens a report in a new window with a toolbar (options + Save as PDF). build(opts) returns { html };
 // controls(opts) returns the toolbar's option controls; a change re-runs build with the new options.
@@ -134,7 +149,7 @@ h3 { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: u
 .grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: minmax(0, 1fr); gap: 10px; flex: 1; min-height: 0; align-content: stretch; margin-bottom: 10px; }
 .c { border: 1px solid #e3e3e7; border-radius: 8px; padding: 10px 13px 11px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
 .ch { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-shrink: 0; }
-.cbody { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.cbody { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; }
 .cn { font-size: 9.5px; color: ${MUTED}; text-align: right; }
 .none { color: #a1a1aa; font-size: 11px; padding: 14px 0; text-align: center; flex: 1; display: flex; align-items: center; justify-content: center; }
 .hb { display: flex; flex-direction: column; gap: 5px; }

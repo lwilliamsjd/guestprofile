@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612101559";
+import { GRGT_LOGO } from "./logo.js?v=202612101529";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 // Concierge Recommendation (concierge_rec). The stored value for Green stays "Approve", but it is shown as

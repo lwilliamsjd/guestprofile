@@ -3,7 +3,7 @@
 // (crm/js/reportkit.js): a summary page with the pipeline map and funnel, then one page per section.
 // Landscape or portrait; the map stage and the sections are chosen in the report window's toolbar.
 import { esc, band, sectionHead, kpis, card, grid, hbars, columns, split, tiles, takeaways, empty, reportDoc, stamp, pctOf, RED } from "../../crm/js/reportkit.js?v=202612092056";
-import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612101559";
+import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612101529";
 import { STATE_NAMES } from "../../crm/js/guestmap.js?v=202612092056";
 
 export const REPORT_SECTIONS = [
@@ -62,8 +62,9 @@ export function buildAnalyticsReport(D, o, toolbar = "") {
   pages.push(`${band({ title, sub: `${n} applicant${n === 1 ? "" : "s"} · ${esc(D.filterDesc)} · data as of ${esc(generated)}` })}
     ${kpis(k)}
     ${land
-      ? `<div class="grid sum">${mapCard}<div class="stack" style="grid-column: span 4">${funnelCard.replace("grid-column: span 4", "")}${card("Key takeaways", takeaways(take), { span: 12 })}</div></div>`
-      : `<div class="grid sum" style="grid-template-rows: 1.35fr 1fr">${mapCard}${funnelCard}${card("Key takeaways", takeaways(take), { span: 6 })}</div>`}`);
+      // map + funnel on top, takeaways across the full width below in two columns (they overflowed the narrow side column)
+      ? `<div class="grid sum" style="grid-template-rows: minmax(300px, 1fr) fit-content(210px)">${mapCard}${funnelCard}${card("Key takeaways", takeaways(take), { span: 12, cls: "takec two" })}</div>`
+      : `<div class="grid sum" style="grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr)">${mapCard}${funnelCard.replace("grid-column: span 6", "grid-column: span 5")}${card("Key takeaways", takeaways(take), { span: 7, cls: "takec" })}</div>`}`);
 
   const head = (t, sub) => sectionHead({ eyebrow: "GR GT APPLICANT ANALYTICS", title: t, sub: sub ?? `${n} applicant${n === 1 ? "" : "s"} · ${esc(D.filterDesc)}`, color: RED });
   const g = { ...D.g, recs: decColors(D.g.recs), alloc: decColors(D.g.alloc) };
@@ -120,7 +121,8 @@ export function buildAnalyticsReport(D, o, toolbar = "") {
   }
 
   const css = `
-.stack { display: flex; flex-direction: column; gap: 10px; min-height: 0; } .stack .c { flex: none; } .stack .c:last-child { flex: 1; }
+.takec { min-height: 0; } .takec .cbody { justify-content: flex-start; }
+.takec.two .take { columns: 2; column-gap: 28px; } .takec.two .take li { break-inside: avoid; }
 .grid.sum { grid-auto-rows: minmax(0, 1fr); }
 .mapc .cbody { justify-content: space-between; }
 .mapw { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
