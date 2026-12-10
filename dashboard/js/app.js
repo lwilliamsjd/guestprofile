@@ -1,7 +1,7 @@
 // Sales Dashboard: the third tool (Rob's buyer list dashboard). Same login as the CRM and
 // Guest Tracker, but its own data and its own access (Team and access → Sales Dashboard).
 // This file signs the person in and checks access, then loads the screens (buyerlist.js).
-import * as api from "./api.js?v=202612092337";
+import * as api from "./api.js?v=202612101502";
 
 const gate = document.getElementById("gate");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -45,14 +45,14 @@ async function boot() {
   window.GRC = { api, profile, isAdmin: profile.is_admin === true, signOut: () => api.signOut() };
   // Sitewide search (all tools). Ctrl+K stays on this page's own people search.
   try {
-    const ss = await import("../../crm/js/sitesearch.js?v=202612092337");
+    const ss = await import("../../crm/js/sitesearch.js?v=202612101502");
     ss.initSiteSearch({ supabase: api.supabase, getProfile: () => profile, tool: "dashboard", ctrlK: false });
     window.GRC.siteSearchButton = () => ss.triggerHtml(false, "Whole site");
   } catch (e) { /* the page still works without it */ }
   gate.hidden = true; gate.innerHTML = "";
   document.getElementById("topbar").hidden = false;
   document.getElementById("view").hidden = false;
-  await import("./buyerlist.js?v=202612092337");
+  await import("./buyerlist.js?v=202612101502");
 }
 
 // Never await Supabase calls inside the auth callback (supabase-js holds its lock); defer instead.

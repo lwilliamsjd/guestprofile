@@ -4,7 +4,7 @@
 // for a clicked state; the tables underneath show every state and Area. The map shapes are the Sales Dashboard's
 // bundled US map (no map service), so it looks the same on screen and when printed.
 import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH } from "../../dashboard/js/usmap.js";
-import { AREAS } from "./pipeline.js?v=202612092337";
+import { AREAS } from "./pipeline.js?v=202612101502";
 import { STATE_NAMES } from "../../crm/js/guestmap.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

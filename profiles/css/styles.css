@@ -321,6 +321,10 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .span-12 .legend { flex-direction: row; flex-wrap: wrap; gap: 4px 24px; }
 .span-12 .leg { margin: 0; }
 .legend.inline .leg { grid-template-columns: 12px auto auto; margin: 0; padding: 4px 6px; font-size: 12.5px; }
+.an-compact .split { height: 18px; margin-bottom: 10px; }
+.an-compact .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.an-compact .leg { margin: 0; padding: 5px 6px; font-size: 13px; grid-template-columns: 10px 1fr auto 36px; gap: 8px; }
+.an-compact .leg-dot { width: 10px; height: 10px; }
 
 /* hero */
 .hero { display: flex; align-items: center; gap: 16px; background: transparent; border: none; padding: 6px 0 0; text-align: left; border-radius: 8px; }
@@ -331,7 +335,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 
 /* compare table */
 .an-select { padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: 12.5px; color-scheme: dark; }
-.cmp-wrap { overflow-x: auto; }
+.cmp-wrap { overflow-x: auto; padding-right: 8px; margin-right: -8px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .cmp th { text-align: right; padding: 0 0 10px 12px; font-weight: 600; }
 .cmp th button { background: transparent; border: none; padding: 4px 8px; margin-right: -8px; border-radius: 6px; font-weight: 700; font-size: 13px; display: inline-flex; flex-direction: column; align-items: flex-end; }
