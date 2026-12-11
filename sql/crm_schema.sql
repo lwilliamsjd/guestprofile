@@ -2726,3 +2726,12 @@ notify pgrst, 'reload schema';
 alter table inquiries add column if not exists ag_list boolean not null default false;
 alter table applicants add column if not exists ag_list boolean not null default false;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- APPLICANT OCCUPATION (Dec 2026, Rob)
+-- Employment / Professional Occupation on an applicant profile (Buyer Profile section of the form).
+-- Data capture only for now: in the Applicants Excel export, not on the Buyer Profile PDF.
+-- Safe to run more than once.
+-- ============================================================
+alter table applicants add column if not exists occupation text;
+notify pgrst, 'reload schema';
