@@ -911,9 +911,10 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 @media (max-width: 1100px) { .ts-long { display: none; } }
 
 /* ---------- Pipeline tab (everyone by stage; the PDF is built in js/pipeline.js) ---------- */
-.pl-kpis { grid-template-columns: repeat(7, 1fr); }
+.pl-kpis { grid-template-columns: repeat(8, 1fr); }
 .pl-kpis .kpi[disabled] { cursor: default; }
 .pl-kpis .pl-gold .kpi-num { color: var(--gold); }
+.pl-kpis .pl-agl .kpi-num { color: #e27ff0; }
 .pl-recs { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 12.5px; color: var(--grey); margin: -4px 0 14px; }
 .pl-recs b { color: var(--text); margin-left: 3px; }
 .pl-title .pl-sw { width: 4px; height: 14px; border-radius: 2px; background: var(--c); }
