@@ -2715,3 +2715,14 @@ notify pgrst, 'reload schema';
 -- ============================================================
 alter table applicants add column if not exists future_gr_lead boolean not null default false;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- AG LIST TAG (Dec 2026, Rob)
+-- "AG List": people sent to the program by AG, the program's senior executive (an HQ referral).
+-- A tag like ME List, separate from AG Approved: being on the AG List does not mean approved.
+-- On Inquiries, Referrals and Level 3 Data (inquiries table) and on applicant profiles.
+-- Safe to run more than once.
+-- ============================================================
+alter table inquiries add column if not exists ag_list boolean not null default false;
+alter table applicants add column if not exists ag_list boolean not null default false;
+notify pgrst, 'reload schema';

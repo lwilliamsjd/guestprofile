@@ -2,7 +2,7 @@
 // footer of the Pipeline and Sales Dashboard reports): white letter pages, a black header band with the
 // GR GT logo and a red rule, small caps section labels, light cards, simple bar charts, and a footer
 // with the title, date, who made it and the page number. Plain strings, no framework.
-import { GRGT_LOGO } from "../../profiles/js/logo.js?v=202612101529";
+import { GRGT_LOGO } from "../../profiles/js/logo.js?v=202612110938";
 
 export { GRGT_LOGO };
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

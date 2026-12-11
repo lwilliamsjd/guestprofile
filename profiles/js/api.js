@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js?v=202612101529";
+import { supabase } from "./supabase-client.js?v=202612110938";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -98,9 +98,10 @@ export async function getApplicant(id) {
 }
 // ME List on applicants needs the APPLICANT ME LIST SQL
 const meErr = (error) => (/me_list/.test(error.message || "") ? new Error("Run the APPLICANT ME LIST SQL in Supabase first to save ME List.")
+  : /ag_list/.test(error.message || "") ? new Error("Run the AG LIST SQL in Supabase first to save AG List.")
   : /delivery_interest/.test(error.message || "") ? new Error("Run the DELIVERY INTEREST SQL in Supabase first to save Delivery Interest.")
   : /future_gr_lead/.test(error.message || "") ? new Error("Run the FUTURE GR LEAD SQL in Supabase first to save Future GR Lead.") : error);
-// Inquiry tags (ME List, LFA Owner, AG Approved, Do Not Contact) from the inquiries moved to this profile, for the PDF
+// Inquiry tags (ME List, AG List, LFA Owner, AG Approved, Do Not Contact) from the inquiries moved to this profile, for the PDF
 export async function applicantInquiryTags(applicantId) {
   const { data, error } = await supabase.from("inquiries").select("*").eq("applicant_id", applicantId);
   if (error) return [];
@@ -110,9 +111,9 @@ export async function createApplicant(fields, profile) {
   fields = { ...fields }; const fromInq = fields._fromInquiry; delete fields._fromInquiry;
   const row = (f) => ({ ...f, created_by: profile.id, created_by_name: profile.full_name, updated_by: profile.id, updated_by_name: profile.full_name });
   let { data, error } = await supabase.from("applicants").insert(row(fields)).select().single();
-  if (error && /me_list/.test(error.message || "") && fields.me_list && fromInq) {
-    // started from an ME List inquiry before the SQL ran: save the profile without the tag rather than failing
-    const { me_list, ...rest } = fields;
+  if (error && /me_list|ag_list/.test(error.message || "") && (fields.me_list || fields.ag_list) && fromInq) {
+    // started from an ME List / AG List inquiry before the SQL ran: save the profile without the tags rather than failing
+    const { me_list, ag_list, ...rest } = fields;
     ({ data, error } = await supabase.from("applicants").insert(row(rest)).select().single());
   }
   if (error) throw meErr(error);
@@ -303,6 +304,7 @@ export async function lastExportAt() {
 const NO_INQ = "The Inquiries list needs its database update. Run the INQUIRIES block of sql/schema.sql in Supabase first.";
 const inqErr = (error) => (/was_referral|inquiries_source_check/.test(error.message || "") ? new Error("Run the REFERRALS SQL in Supabase first.")
   : /lfa_owner|me_list/.test(error.message || "") ? new Error("Run the INQUIRY TAGS SQL in Supabase first to save LFA Owner and ME List.")
+  : /ag_list/.test(error.message || "") ? new Error("Run the AG LIST SQL in Supabase first to save AG List.")
   : /inquiries/.test(error.message || "") && /exist|schema cache|relation/i.test(error.message || "") ? new Error(NO_INQ) : error);
 // Many at once (the Level 3 Data import). Rows go in chunks so a big file doesn't time out.
 export async function createInquiries(rows, profile) {

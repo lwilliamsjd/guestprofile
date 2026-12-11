@@ -136,6 +136,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .pill-vip { color: var(--gold); }
 .pill-lfa { color: var(--red); }
 .pill-me { color: var(--blue); }
+.pill-agl { color: #e27ff0; }
 .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ---------- editor layout ---------- */
@@ -213,7 +214,10 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .toggle-card .tc-label { font-weight: 700; font-size: 13px; }
 .toggle-card.tc-me.on { border-color: var(--blue); background: rgba(77,139,255,.12); }
 .toggle-card.tc-me.on .tc-box { background: var(--blue); border-color: var(--blue); }
-.toggle-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* AG List (HQ referral from AG): magenta, so it never reads as AG Approved (green) */
+.toggle-card.tc-agl.on { border-color: #e27ff0; background: rgba(226,127,240,.12); }
+.toggle-card.tc-agl.on .tc-box { background: #e27ff0; border-color: #e27ff0; }
+.toggle-pair { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 @media (max-width: 700px) { .toggle-pair { grid-template-columns: 1fr; } }
 .toggle-card .tc-sub { font-size: 11.5px; color: var(--grey-dim); margin-top: 1px; }
 
@@ -612,6 +616,8 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .inq-moved-banner svg { width: 16px; height: 16px; color: var(--green); }
 .inq-moved-banner .btn { margin-left: auto; }
 .inq-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 14px; }
+.inq-stats .inq-stat.l3 { grid-column: span 2; } /* 9 tiles: Level 3 Data takes the last row */
+.inq-stat.agl b { color: #e27ff0; }
 .inq-stat { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
 .inq-stat:hover { text-decoration: none; border-color: var(--border-strong); }
 .inq-stat b { font-size: 22px; line-height: 1.1; }
@@ -809,6 +815,9 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .l3-tile.review b { color: var(--amber, #f5a623); }
 .l3-tile.skip b, .l3-tile.bad b { color: var(--grey); }
 .l3-actions { display: flex; gap: 10px; margin-bottom: 8px; }
+.ref-agl { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); margin-bottom: 14px; font-size: 13px; color: var(--grey); cursor: pointer; }
+.ref-agl b { color: var(--text); } .ref-agl input { margin-top: 2px; accent-color: #e27ff0; }
+.ref-agl.on { border-color: #e27ff0; background: rgba(226,127,240,.08); }
 .l3-table td { vertical-align: top; }
 .l3-table input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--red); }
 .l3-why { font-size: 12.5px; color: var(--amber, #f5a623); }
@@ -927,10 +936,11 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .pl-table .gl i.on { background: var(--text); border-color: var(--text); color: var(--bg); }
 
 /* ---------- Inquiry tags: LFA Owner and ME List (always shown, VIP or not) ---------- */
-.inq-tags-row { display: grid; grid-template-columns: 200px 200px; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--border); }
+.inq-tags-row { display: grid; grid-template-columns: repeat(3, 200px); gap: 14px; padding: 12px 14px; border-top: 1px solid var(--border); }
 .inq-form .inq-tags-row .form-field { margin-bottom: 0; }
 .inq-lfa { color: var(--red); border-color: var(--red); background: rgba(224,38,63,.1); }
 .inq-me { color: var(--blue); border-color: var(--blue); background: rgba(77,139,255,.1); }
+.inq-agl { color: #e27ff0; border-color: #e27ff0; background: rgba(226,127,240,.1); }
 .inq-ref { color: #b48cff; border-color: #b48cff; background: rgba(180,140,255,.1); }
 /* Referrals <-> Inquiries bulk move */
 .inq-bulk { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; margin: 0 0 10px; border: 1px dashed var(--border); border-radius: 10px; font-size: 13px; }
@@ -941,7 +951,10 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .inq-check-lfa.on .tc-box { background: var(--red); border-color: var(--red); }
 .inq-check-me.on { border-color: var(--blue); background: rgba(77,139,255,.12); }
 .inq-check-me.on .tc-box { background: var(--blue); border-color: var(--blue); }
+.inq-check-agl.on { border-color: #e27ff0; background: rgba(226,127,240,.12); }
+.inq-check-agl.on .tc-box { background: #e27ff0; border-color: #e27ff0; }
 .pl-table .tg.me { color: var(--blue); border-color: currentColor; }
+.pl-table .tg.agl { color: #e27ff0; border-color: currentColor; }
 @media (max-width: 480px) { .inq-tags-row { grid-template-columns: 1fr; } }
 
 /* ---------- Analytics: Pipeline across the country (js/pipelinemap.js) ---------- */

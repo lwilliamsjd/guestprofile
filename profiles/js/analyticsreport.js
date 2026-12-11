@@ -3,7 +3,7 @@
 // (crm/js/reportkit.js): a summary page with the pipeline map and funnel, then one page per section.
 // Landscape or portrait; the map stage and the sections are chosen in the report window's toolbar.
 import { esc, band, sectionHead, kpis, card, grid, hbars, columns, split, tiles, takeaways, empty, reportDoc, stamp, pctOf, RED } from "../../crm/js/reportkit.js?v=202612092056";
-import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612101529";
+import { pipelineGeo, mapSvg, funnel, MAP_STAGES, MAP_APPROVED } from "./pipelinemap.js?v=202612110938";
 import { STATE_NAMES } from "../../crm/js/guestmap.js?v=202612092056";
 
 export const REPORT_SECTIONS = [
@@ -98,7 +98,7 @@ export function buildAnalyticsReport(D, o, toolbar = "") {
 
   // ---- decisions and program (+ inquiries when both are on)
   const inqCards = D.inq ? [
-    card("Direct inquiries", `<div class="ms">${[["Total", D.inq.total], ["Open", D.inq.open], ["Moved to profiles", D.inq.moved], ["Last 30 days", D.inq.last30], ["VIP", D.inq.vip, "gold"], ["AG Approved", D.inq.ag], ["Do not contact", D.inq.dnc, "red"], ["Level 3 Data (website)", D.inq.web, "green"]].map(([l, v, t]) => `<div><b class="${t || ""}">${v}</b><span>${esc(l)}</span></div>`).join("")}</div>`, { span: 6, note: "Guests who reached out directly" }),
+    card("Direct inquiries", `<div class="ms">${[["Total", D.inq.total], ["Open", D.inq.open], ["Moved to profiles", D.inq.moved], ["Last 30 days", D.inq.last30], ["VIP", D.inq.vip, "gold"], ["AG Approved", D.inq.ag], ["AG List", D.inq.agl ?? 0, "agl"], ["Do not contact", D.inq.dnc, "red"], ["Level 3 Data (website)", D.inq.web, "green"]].map(([l, v, t]) => `<div><b class="${t || ""}">${v}</b><span>${esc(l)}</span></div>`).join("")}</div>`, { span: 6, note: "Guests who reached out directly" }),
     card("How they reached out", hbars(D.inq.methods, { total: D.inq.total }), { span: 6 }),
   ] : [];
   if (o.decisions) {
@@ -141,9 +141,9 @@ export function buildAnalyticsReport(D, o, toolbar = "") {
 .fs .tr { height: 9px; } .fsub { font-size: 9.5px; color: #8a8a92; margin-top: 3px; }
 .hero { margin-bottom: 10px; } .hero b { display: block; font-size: 40px; font-weight: 800; line-height: 1; } .hero small { font-size: 18px; color: #8a8a92; }
 .hero span { display: block; font-size: 11px; color: #3f3f46; margin-top: 4px; line-height: 1.35; } .hero em { display: block; font-style: normal; font-size: 10px; color: #8a8a92; margin-top: 2px; }
-.ms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .ms div { border: 1px solid #ececef; border-radius: 7px; padding: 7px 10px; } .ms b { display: block; font-size: 20px; font-weight: 800; line-height: 1.1; }
-.ms b.gold { color: #b88a1e; } .ms b.red { color: ${RED}; } .ms b.green { color: #1f9d55; } .ms span { font-size: 9.5px; color: #5c5c64; }
+.ms b.gold { color: #b88a1e; } .ms b.agl { color: #85208f; } .ms b.red { color: ${RED}; } .ms b.green { color: #1f9d55; } .ms span { font-size: 9.5px; color: #5c5c64; }
 .cmpc .cbody { justify-content: flex-start; } .cmpc .t td { padding: 4px 6px 4px 0; }`;
   return reportDoc({ title, orient: land ? "landscape" : "portrait", pages, by: o.by, generated, toolbar, extraCss: css });
 }

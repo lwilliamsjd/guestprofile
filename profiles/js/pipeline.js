@@ -7,7 +7,7 @@
 // (the database nulls them for everyone else).
 import { REGION_OF, STATE_NAMES } from "../../crm/js/guestmap.js";
 import { ZIP3 } from "../../crm/js/zip3.js";
-import { GRGT_LOGO } from "./logo.js?v=202612101529";
+import { GRGT_LOGO } from "./logo.js?v=202612110938";
 
 export const AREAS = ["South", "Northeast", "West", "Midwest"];
 // Concierge Recommendation (concierge_rec). The stored value for Green stays "Approve", but it is shown as
@@ -81,7 +81,7 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
     return {
       stage: "app", id: a.id, href: `#/p/${a.id}`, name: a.name || "(no name)", no: a.profile_no || null, ...place(a),
       vip: !!a.vip || qs.some((q) => q.vip) || gs.some((g) => g.vip), ag: !!ag, handler: String(handler).trim(),
-      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer) || tlHistory(a), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: !!a.me_list || qs.some((q) => q.me_list),
+      dnc: qs.some((q) => q.vip && q.do_not_contact), existing: qs.some((q) => q.existing_customer) || tlHistory(a), le: !!a.launch_edition, lfa: a.lfa_status === "Owned" || !!a.lfa_owner || qs.some((q) => q.lfa_owner), me: !!a.me_list || qs.some((q) => q.me_list), agl: !!a.ag_list || qs.some((q) => q.ag_list),
       gih: [...new Set([...qs.flatMap((q) => q.gih_levels || []), ...(gs.some((g) => g.gih3) ? [3] : []), ...gihOf(...qs.map((q) => q.email), ...gs.map((g) => g.email))].map(Number))].sort(),
       dealer: dealerFrom(links, a.preferred_dealer, "preferred"),
       rec: RECS.some((r) => r.key && r.key === a.concierge_rec) ? a.concierge_rec : "",
@@ -96,13 +96,19 @@ export function assemblePipeline({ applicants = [], inquiries = [], appGuests = 
   const mapInq = (q, stage) => ({
     stage, id: q.id, href: `#/${stage === "l3" ? "level3" : "inquiries"}/${q.id}`, name: q.name || "(no name)", ...place(q),
     vip: !!q.vip, ag: !!(q.vip && q.ag_approved), handler: String(q.handler || "").trim(), dnc: !!(q.vip && q.do_not_contact),
-    lfa: !!q.lfa_owner, me: !!q.me_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
+    lfa: !!q.lfa_owner, me: !!q.me_list, agl: !!q.ag_list, existing: !!q.existing_customer, gih: [...new Set([...(q.gih_levels || []), ...(stage === "l3" ? [3] : []), ...gihOf(q.email)].map(Number))].sort(),
     dealer: dealerFrom(linksByInq.get(q.id) || [], q.closest_dealer, "nearest"),
     method: q.method || "", referred: String(q.referred_by || "").trim(), response: q.customer_response || "",
     timing: has(q.purchase_timeframe) ? String(q.purchase_timeframe).trim() : "",
     date: q.received_on || "", invite: !!q.invite_sent_at || (linksByInq.get(q.id) || []).some((l) => l.invite_sent_at),
   });
-  const inq = direct.map((q) => mapInq(q, "inq"));
+  // a Level 3 entry folded into an open inquiry (same email, or merged by hand) keeps its tags on the inquiry row
+  const l3Twins = (q) => open.filter((w) => w.source === "website" && ((q.email && low(w.email) === low(q.email)) || w.merged_into === q.id || q.merged_into === w.id));
+  const inq = direct.map((q) => {
+    const r = mapInq(q, "inq"), tw = l3Twins(q);
+    if (tw.length) { r.lfa ||= tw.some((w) => w.lfa_owner); r.me ||= tw.some((w) => w.me_list); r.agl ||= tw.some((w) => w.ag_list); }
+    return r;
+  });
   // someone on both lists (same email) has already been in touch: count them once, under Inquiries
   // (same for a Level 3 entry merged by hand with an open inquiry)
   const directIds = new Set(direct.map((q) => q.id)), mergedIntoL3 = new Set(direct.map((q) => q.merged_into).filter(Boolean));
@@ -133,6 +139,7 @@ export function pipelineStats(P) {
     gih3: all.filter((r) => r.gih.includes(3)).length,
     lfa: all.filter((r) => r.lfa).length,
     me: all.filter((r) => r.me).length,
+    agl: all.filter((r) => r.agl).length,
     gihLv: [1, 2, 3].map((n) => ({ n, c: all.filter((r) => r.gih.includes(n)).length })).concat([{ n: 0, c: all.filter((r) => !r.gih.length).length }]),
     rec: RECS.map((x) => ({ ...x, n: P.app.filter((r) => r.rec === x.key).length })),
     l3Week: P.l3.filter((r) => (r.date || "") >= days(7)).length,
@@ -149,15 +156,17 @@ const fmtD = (d) => (d ? new Date(String(d).slice(0, 10) + "T12:00:00").toLocale
 const pctS = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 const recOf = (k) => RECS.find((r) => r.key === k) || RECS[3];
 
-// Tags in order of importance, so a narrow cell trims the least important. LFA Owner shows on every
-// stage; so does ME List (applicants also get it from a linked inquiry).
-// When the full labels won't fit the cell (about 160px), they shorten (AG, ME, LFA, DNC) instead of being cut off.
+// Tags in order of importance, so a narrow cell trims the least important. LFA Owner, ME List and AG List
+// show on every stage (applicants also get them from a linked inquiry).
+// When the full labels won't fit the cell (about 160px), they shorten (AGL, AGA, ME, LFA, DNC) instead of being cut off.
+// AG List (an HQ referral from AG) and AG Approved are different things, so neither is ever just "AG".
 function tags(r) {
   const t = [];
   if (r.vip) t.push(["vip", "VIP", "VIP"]);
+  if (r.ag) t.push(["ag", "AG Approved", "AGA"]);
+  if (r.agl) t.push(["agl", "AG List", "AGL"]);
   if (r.me) t.push(["me", "ME List", "ME"]);
   if (r.lfa) t.push(["lfa", "LFA Owner", "LFA"]);
-  if (r.ag) t.push(["ag", "AG Approved", "AG"]);
   if (r.dnc) t.push(["dnc", "Do not contact", "DNC"]);
   if (r.le) t.push(["le", "Launch Ed.", "LE"]);
   if (r.existing) t.push(["", "Toyota/Lexus owner", "T/L"]);
@@ -165,7 +174,7 @@ function tags(r) {
   const i = width(1) > 160 ? 2 : 1;
   return t.map((x) => `<span class="tg ${x[0]}"${i === 2 ? ` title="${x[1]}"` : ""}>${x[i]}</span>`).join("");
 }
-export const TAG_KEY = "AG = AG Approved · ME = ME List · LFA = LFA Owner · T/L = Toyota/Lexus owner · LE = Launch Edition · DNC = Do not contact";
+export const TAG_KEY = "AGA = AG Approved · AGL = AG List (HQ referral) · ME = ME List · LFA = LFA Owner · T/L = Toyota/Lexus owner · LE = Launch Edition · DNC = Do not contact";
 // GIH profile levels done: three boxes, filled when that level is complete
 const gihCell = (r) => (r.gih.length ? `<span class="gl">${[1, 2, 3].map((n) => `<i class="${r.gih.includes(n) ? "on" : ""}">${n}</i>`).join("")}</span>` : `<span class="mut">—</span>`);
 function dealerCell(d) {
@@ -199,7 +208,7 @@ const COLS = {
     { h: "Received", w: 54, c: (r) => esc(fmtD(r.date)) },
   ],
   l3: [
-    { h: "Name", w: 124, c: (r) => `${r.vip ? `<span class="tg vip">VIP</span>` : ""}${r.me ? `<span class="tg me" title="ME List">ME</span>` : ""}${r.lfa ? `<span class="tg lfa" title="LFA Owner">LFA</span>` : ""}<b>${esc(r.name)}</b>` },
+    { h: "Name", w: 124, c: (r) => `${r.vip ? `<span class="tg vip">VIP</span>` : ""}${r.agl ? `<span class="tg agl" title="AG List (HQ referral)">AGL</span>` : ""}${r.me ? `<span class="tg me" title="ME List">ME</span>` : ""}${r.lfa ? `<span class="tg lfa" title="LFA Owner">LFA</span>` : ""}<b>${esc(r.name)}</b>` },
     { h: "Location", w: 88, c: (r) => esc(r.loc) || `<span class="mut">—</span>` },
     { h: "Dealer", w: 116, c: (r) => dealerCell(r.dealer) },
     { h: "GIH", w: 56, c: gihCell },
@@ -225,6 +234,7 @@ export function buildPipelineReport(P, opts = {}) {
   take.push(`<b>${S.total} people</b> are in the pipeline: ${stageN.app} interviewed, ${stageN.inq} in direct contact and ${stageN.l3} with a Level 3 profile not yet contacted.`);
   if (P.app.length) take.push(`<b>${S.rec[0].n} of ${P.app.length} applicants</b> are Green (Recommended), ${S.rec[1].n} Yellow (Waitlist)${S.rec[2].n ? ` and ${S.rec[2].n} Red (Decline)` : ""}${S.rec[3].n ? `; ${S.rec[3].n} not set yet` : ""}.`);
   if (S.vip) take.push(`<b>${S.vip} VIP${S.vip === 1 ? "" : "s"}</b> across the pipeline, ${S.ag} AG Approved.`);
+  if (S.agl) take.push(`<b>${S.agl} ${S.agl === 1 ? "person" : "people"}</b> on the AG List (HQ referrals from AG).`);
   if (S.l3Month) take.push(`<b>${S.l3Month} new Level 3 profiles</b> in the last 30 days (${S.l3Week} in the last 7).`);
   const topA = S.byArea.filter((x) => x.area !== "No location").sort((a, b) => b.n - a.n)[0];
   if (topA && topA.n) take.push(`The <b>${topA.area}</b> leads with ${topA.n} people (${pctS(topA.n, S.total)}); top states ${S.states.slice(0, 3).map((s) => `${s.name} (${s.n})`).join(", ")}.`);
@@ -232,7 +242,7 @@ export function buildPipelineReport(P, opts = {}) {
 
   pages.push(`
   <section class="page">
-    <header class="band"><div><div class="eyebrow">GR GT CONCIERGE</div><h1>${esc(title)}</h1><div class="sub">Everyone in Guest Tracker, by stage · data as of ${esc(generated)}</div></div><img src="${GRGT_LOGO}" alt="GR GT"></header>
+    <header class="band"><div><div class="eyebrow">GR GT CONCIERGE</div><h1>${esc(title)}</h1><div class="sub">${opts.filter ? `<b style="color:#fff">${esc(opts.filter)}</b> · ` : "Everyone in Guest Tracker, by stage · "}data as of ${esc(generated)}</div></div><img src="${GRGT_LOGO}" alt="GR GT"></header>
     <div class="stages">${STAGES.map((s, i) => `
       <div class="stage" style="--c:${s.color}"><div class="sn">${stageN[s.key]}</div><div class="st">${s.title}</div><div class="ss">${s.sub}</div><div class="sp"><i style="width:${(stageN[s.key] / Math.max(1, S.total)) * 100}%"></i></div><div class="sx">${pctS(stageN[s.key], S.total)} of the pipeline</div></div>${i < 2 ? `<div class="arrow">›</div>` : ""}`).join("")}
       <div class="stage total"><div class="sn">${S.total}</div><div class="st">Total</div><div class="ss">People in the pipeline</div></div>
@@ -243,6 +253,7 @@ export function buildPipelineReport(P, opts = {}) {
       <div class="k"><b>${S.nominated}</b><span>Dealer nominated</span></div>
       <div class="k"><b>${S.gih3}</b><span>Reached GIH Level 3</span></div>
       <div class="k"><b>${S.lfa}</b><span>LFA owners</span></div>
+      <div class="k"><b>${S.agl}</b><span>AG List</span></div>
       <div class="k"><b>${S.me}</b><span>ME List</span></div>
       <div class="k"><b>${S.l3Month}</b><span>New Level 3, 30 days</span></div>
     </div>
@@ -270,8 +281,8 @@ export function buildPipelineReport(P, opts = {}) {
   // ---- section pages
   const legend = {
     app: `<span class="lg"><i class="rd" style="background:${RECS[0].color}"></i>Green = Recommended</span><span class="lg"><i class="rd" style="background:${RECS[1].color}"></i>Yellow = Waitlist</span><span class="lg"><i class="rd" style="background:${RECS[2].color}"></i>Red = Decline</span><span class="lg"><i class="rd" style="background:${RECS[3].color}"></i>Not set</span><br><span class="mut">Short tags: ${TAG_KEY}</span>`,
-    inq: `${P.inq.some((r) => r.me) ? `<span class="tg me">ME List</span> ${P.inq.filter((r) => r.me).length} · ` : ""}Sorted AG Approved, then VIP, then name<br><span class="mut">Short tags: ${TAG_KEY}</span>`,
-    l3: `Newest Level 3 first${P.l3.some((r) => r.me) ? ` · <span class="tg me">ME</span> ME List` : ""}${P.l3.some((r) => r.lfa) ? ` · <span class="tg lfa">LFA</span> LFA Owner` : ""}<br><span class="mut">Nearest = closest participating dealer by ZIP, not a relationship</span>`,
+    inq: `${P.inq.some((r) => r.agl) ? `<span class="tg agl">AG List</span> ${P.inq.filter((r) => r.agl).length} · ` : ""}${P.inq.some((r) => r.me) ? `<span class="tg me">ME List</span> ${P.inq.filter((r) => r.me).length} · ` : ""}Sorted AG Approved, then VIP, then name<br><span class="mut">Short tags: ${TAG_KEY}</span>`,
+    l3: `Newest Level 3 first${P.l3.some((r) => r.agl) ? ` · <span class="tg agl">AGL</span> AG List` : ""}${P.l3.some((r) => r.me) ? ` · <span class="tg me">ME</span> ME List` : ""}${P.l3.some((r) => r.lfa) ? ` · <span class="tg lfa">LFA</span> LFA Owner` : ""}<br><span class="mut">Nearest = closest participating dealer by ZIP, not a relationship</span>`,
   };
   const table = (key, rows) => `<table class="t list"><colgroup>${COLS[key].map((c) => `<col style="width:${c.w}px">`).join("")}</colgroup><thead><tr>${COLS[key].map((c) => `<th>${c.h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${COLS[key].map((c) => `<td>${c.c(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   STAGES.forEach((s) => {
@@ -326,7 +337,7 @@ h3 { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: u
 .sp { height: 6px; background: #f1f1f3; border-radius: 3px; overflow: hidden; margin-top: 6px; } .sp i { display: block; height: 100%; background: var(--c); }
 .sx { font-size: 10px; color: #8a8a92; margin-top: 3px; }
 .arrow { align-self: center; font-size: 26px; color: #c4c4ca; font-weight: 300; }
-.kpis { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-bottom: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-bottom: 14px; }
 .k { border: 1px solid #e3e3e7; border-radius: 8px; padding: 8px 12px; }
 .k b { display: block; font-size: 22px; font-weight: 800; line-height: 1.1; } .k b.gold { color: #b88a1e; }
 .k span { font-size: 10.5px; color: #5c5c64; }
@@ -347,6 +358,7 @@ h3 { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: u
 .tg.vip { background: #fbf3df; border-color: #d4a94a; color: #8a6a1c; } .tg.ag { background: #e8f6ee; border-color: #6cc596; color: #0e5c31; }
 .tg.lfa { background: #fdecee; border-color: #e0263f; color: #a01c30; }
 .tg.me { background: #eaf1ff; border-color: #7aa6f5; color: #1d4fb8; }
+.tg.agl { background: #fbeafd; border-color: #d98ae4; color: #85208f; }
 .gl { display: inline-flex; gap: 2px; vertical-align: middle; } .gl i { font-style: normal; width: 14px; height: 14px; border-radius: 3px; border: 1px solid #d4d4d8; color: #a1a1aa; font-size: 8.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .gl i.on { background: #18181b; border-color: #18181b; color: #fff; }
 .tg.dnc { background: #fdecee; border-color: #e88d99; color: #a01c30; } .tg.le { background: #18181b; border-color: #18181b; color: #fff; } .tg.gih { color: #5c5c64; }
