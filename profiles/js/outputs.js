@@ -1,4 +1,4 @@
-import { GRGT_LOGO } from "./logo.js?v=202612111520";
+import { GRGT_LOGO } from "./logo.js?v=202612162256";
 // Outputs for an applicant:
 //  1) a plain text summary to paste into the other internal tool
 //  2) the two page Buyer Profile PDF (built as HTML, printed to PDF)
@@ -386,6 +386,8 @@ export function buildPersonaHtml(a, opts = {}) {
   const prepared = `PREPARED BY ${e(clean(preparer.name || a.interviewed_by) || "CONCIERGE TEAM").toUpperCase()}${has(preparer.title) ? `, ${e(preparer.title).toUpperCase()}` : ""}${asOf ? ` · ${e(asOf).toUpperCase()}` : ""}`;
   const none = (t = "Not recorded") => `<div class="none">${t}</div>`;
   const bullets = (items) => (items.length ? `<ul class="bul">${items.map((x) => `<li>${e(x)}</li>`).join("")}</ul>` : none());
+  // Key motorsports events: 4 fit down the box, so entries 5 to 8 flow into a second column on the right
+  const evList = (items) => (items.length > 4 ? `<div class="ev2">${bullets(items.slice(0, 4))}${bullets(items.slice(4))}</div>` : bullets(items));
 
   const rec = has(a.concierge_rec) ? a.concierge_rec : "";
   const recBadge = (cls) => (rec ? `<span class="rec ${cls}" style="background:${DECISION_COLORS[rec] || "#555"}"></span>` : "");
@@ -596,7 +598,7 @@ export function buildPersonaHtml(a, opts = {}) {
       </div>
     </div>
     <div class="buy2">
-      <div><h3>KEY MOTORSPORTS EVENTS</h3><div class="fit" data-fit="Key motorsports events">${bullets(linesOf(a.key_events))}</div></div>
+      <div><h3>KEY MOTORSPORTS EVENTS</h3><div class="fit" data-fit="Key motorsports events">${evList(linesOf(a.key_events))}</div></div>
       <div><h3>CROSS SHOPPING</h3><div class="fit" data-fit="Cross shopping">${cross.length ? `<table class="cross">${cross.slice(0, 3).map((c) => `<tr><td>${e(c.model)}</td><td>${e([c.status, c.note].filter(has).join(" · ")).toUpperCase()}</td></tr>`).join("")}</table>` : none()}</div></div>
     </div>
     <div class="bottom">
@@ -854,6 +856,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .cross { width: 100%; border-collapse: collapse; } .cross td { padding: 3px 0; border-bottom: 1px solid #e3e3e7; font-size: 10.5px; font-weight: 700; }
 .cross td + td { text-align: right; font: 600 8.5px "Barlow Condensed"; letter-spacing: .1em; color: #3a3a40; }
 .buy2 .fit { max-height: 76px; }
+.ev2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .bottom { margin-top: auto; background: #fff; color: #18181b; display: grid; grid-template-columns: 1.15fr 1fr; gap: 30px; padding: 14px 36px 8px; height: 200px; border-top: 6px solid #eb0a1e; flex-shrink: 0; }
 .bottom h3 { border-color: #111; color: #111; }
 .bottom .none.light { color: #9a9aa2; }
