@@ -2735,3 +2735,17 @@ notify pgrst, 'reload schema';
 -- ============================================================
 alter table applicants add column if not exists occupation text;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: FASTER ACCESS CHECK ON THE BUYER LIST (Dec 2026, Rob)
+-- The read and write policies on dashboard_records called has_dashboard_access() and is_admin()
+-- once for every row, so loading the list (21 pages of 1000 at once) ran past the 8 second limit
+-- ("canceling statement due to statement timeout"). Wrapping each call in (select ...) checks
+-- access once per query instead. Same rules, about 50 times faster on the last page.
+-- Safe to run more than once.
+-- ============================================================
+drop policy if exists dash_read on dashboard_records;
+drop policy if exists dash_write on dashboard_records;
+create policy dash_read on dashboard_records for select using ((select public.has_dashboard_access()));
+create policy dash_write on dashboard_records for all using ((select public.is_admin())) with check ((select public.is_admin()));
+notify pgrst, 'reload schema';
