@@ -1009,3 +1009,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 @media print { .pm-scroll { max-height: none; overflow: visible; } .pmap .lb { stroke: #fff; fill: #111; } }
 .pm-table td { padding-top: 9px; padding-bottom: 9px; }
 .pm-stack { width: 140px; }
+
+/* Target Delivery: year + optional quarter side by side */
+.tq-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tq-pick select:disabled { opacity: .5; }

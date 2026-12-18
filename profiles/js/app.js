@@ -8,16 +8,16 @@ import {
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612162256";
+} from "./api.js?v=202612181740";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
-  avgOwnership, driverStyleLabel, quarterOptions, quarterKey, linesOf, fmtK,
+  avgOwnership, driverStyleLabel, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612162256";
-import { SUPABASE_URL } from "./config.js?v=202612162256";
-import { supabase } from "./supabase-client.js?v=202612162256";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612162256";
+} from "./outputs.js?v=202612181740";
+import { SUPABASE_URL } from "./config.js?v=202612181740";
+import { supabase } from "./supabase-client.js?v=202612181740";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612181740";
 
 const app = document.getElementById("app");
 
@@ -537,7 +537,7 @@ async function renderList(seq) {
       return true;
     });
     const k = listState.sort, dir = listState.dir === "asc" ? 1 : -1;
-    const val = (r) => (k === "garage" ? garageOf(r).length : k === "miles" ? totalMiles(r) : k === "profile_no" ? Number(r.profile_no) || 0 : k === "timing" ? (isAsap(r.target_quarter) ? -1 : quarterKey(r.target_quarter) ?? 1e9) : (r[k] || "").toString().toLowerCase());
+    const val = (r) => (k === "garage" ? garageOf(r).length : k === "miles" ? totalMiles(r) : k === "profile_no" ? Number(r.profile_no) || 0 : k === "timing" ? (isAsap(r.target_quarter) ? -1 : targetKey(r.target_quarter) ?? 1e9) : (r[k] || "").toString().toLowerCase());
     out.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     return out;
   }
@@ -726,6 +726,17 @@ async function renderEditor(route, seq) {
       <span class="tc-box">${I.check}</span>
       <span><div class="tc-label">${label}</div><div class="tc-sub">${sub}</div></span>
     </label>`;
+  // Target Delivery: a year (ASAP first) plus an optional quarter, saved together in target_quarter
+  // as before: "ASAP", "2030" (year only) or "Q2 2030". Older saved values read the same way.
+  const targetPicker = () => {
+    const t = splitTarget(a.target_quarter), now = new Date().getFullYear();
+    const years = ["ASAP"]; for (let y = now; y <= Math.max(2038, now + 12); y++) years.push(String(y));
+    if (t.year && !years.includes(t.year)) years.splice(1, 0, t.year);
+    const opt = (o, on) => `<option value="${escapeHtml(o)}" ${o === on ? "selected" : ""}>${escapeHtml(o)}</option>`;
+    return `<div class="form-field"><label>Target Delivery <span class="hint">(quarter optional)</span></label>
+      <div class="tq-pick"><select id="tq-year" aria-label="Target delivery year"><option value=""></option>${years.map((y) => opt(y, t.year)).join("")}</select>
+      <select id="tq-q" aria-label="Target delivery quarter" ${!/^\d{4}$/.test(t.year) ? "disabled" : ""}><option value="">Any quarter</option>${["Q1", "Q2", "Q3", "Q4"].map((q) => opt(q, t.q)).join("")}</select></div></div>`;
+  };
   // an older free text answer, shown only when there is one, so nothing already typed is lost
   const legacy = (key, label) => (String(a[key] ?? "").trim() ? field(key, label, { type: "textarea", rows: 2, span: true, hint: "(from before this section changed; move it into the fields above, then clear it)" }) : "");
 
@@ -954,7 +965,7 @@ async function renderEditor(route, seq) {
             ${field("intended_use", "Why the GR GT", { type: "textarea", rows: 3, span: true, ph: "Why this car, and what they want to do with it", after: `<div class="field-foot${(a.intended_use || "").length > WHY_FITS ? " over" : ""}" id="why-count">${whyCount()}</div>` })}
             <div class="form-field span-2"><label>Intended Usage</label>${splitBlock()}</div>
             ${field("usage_note", "Usage Note", { span: true, ph: "One line, e.g. Primarily driven: HPDE and track days, plus long distance GT touring" })}
-            ${field("target_quarter", "Target Delivery Quarter", { type: "select", options: ["ASAP", ...quarterOptions()] })}
+            ${targetPicker()}
             ${field("timing_flex", "Flexibility", { type: "select", options: TIMING_FLEX })}
             ${field("timing_note", "Timing Note", { type: "textarea", rows: 2, span: true, ph: "Wants delivery before the summer track season…", hint: a.timing ? `(earlier answer: ${escapeHtml(a.timing)})` : "" })}
             <div class="form-field span-2"><label>Delivery Interest <span class="hint">(check every option they're interested in)</span></label>
@@ -1135,6 +1146,15 @@ async function renderEditor(route, seq) {
     const key = inp.closest("[data-tags]").dataset.tags;
     if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(key, inp.value); inp.value = ""; }
     else if (e.key === "Backspace" && !inp.value && a[key].length) { a[key].pop(); drawTags(key); markDirty(); }
+  });
+  main.addEventListener("change", (e) => {
+    if (e.target.id !== "tq-year" && e.target.id !== "tq-q") return;
+    const ys = main.querySelector("#tq-year"), qs = main.querySelector("#tq-q");
+    const y = ys.value, noQ = !/^\d{4}$/.test(y);
+    if (noQ) qs.value = "";
+    qs.disabled = noQ;
+    a.target_quarter = noQ ? y : qs.value ? `${qs.value} ${y}` : y;
+    updateProgress(); markDirty();
   });
   // picking from the suggestion list, or leaving the box, adds what was typed
   main.addEventListener("change", (e) => {
@@ -1780,7 +1800,16 @@ function primaryUse(r) {
 }
 // "ASAP" target delivery: sorts and counts ahead of every quarter
 const isAsap = (v) => String(v || "").trim().toUpperCase() === "ASAP";
-const quartersOut = (r) => { if (isAsap(r.target_quarter)) return 0; const q = quarterKey(r.target_quarter); if (q == null) return null; const now = new Date(); return q - (now.getFullYear() * 4 + Math.floor(now.getMonth() / 3)); };
+// target_quarter is "ASAP", "Q2 2030" or just a year ("2030", quarter not given)
+function splitTarget(v) {
+  const s = String(v || "").trim();
+  let m = s.match(/^Q([1-4])\s+(\d{4})$/i); if (m) return { year: m[2], q: `Q${m[1]}` };
+  if (isAsap(s)) return { year: "ASAP", q: "" };
+  return { year: s, q: "" };
+}
+// sort key: quarters as before; a year with no quarter sorts after that year's Q4
+const targetKey = (v) => { const q = quarterKey(v); if (q != null) return q; const m = String(v || "").trim().match(/^(\d{4})$/); return m ? Number(m[1]) * 4 + 3.5 : null; };
+const quartersOut = (r) => { if (isAsap(r.target_quarter)) return 0; const q = targetKey(r.target_quarter); if (q == null) return null; const now = new Date(); return q - (now.getFullYear() * 4 + Math.floor(now.getMonth() / 3)); };
 function weekStart(d) {
   const x = new Date(d); x.setHours(12, 0, 0, 0);
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); // Monday
@@ -1791,7 +1820,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612162256"), import("./pipelinemap.js?v=202612162256")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612181740"), import("./pipelinemap.js?v=202612181740")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -1996,7 +2025,7 @@ async function renderAnalytics(seq) {
     }));
     // timing: target delivery quarter, in date order; older free answers after them
     const timingRaw = by((r) => (r.target_quarter || "").trim() || ((r.timing || "").trim() ? `Earlier: ${r.timing.trim()}` : "Not set"));
-    const tRank = (l) => (isAsap(l) ? -1 : quarterKey(l) ?? (l === "Not set" ? 1e9 : 1e8));
+    const tRank = (l) => (isAsap(l) ? -1 : targetKey(l) ?? (l === "Not set" ? 1e9 : 1e8));
     const timing = timingRaw.sort((x, y) => tRank(x.label) - tRank(y.label) || y.rows.length - x.rows.length).slice(0, 10);
 
     // team
@@ -2092,7 +2121,7 @@ async function renderAnalytics(seq) {
     // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
     main.querySelector("#an-print").addEventListener("click", async () => {
       let AR, KIT;
-      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612162256"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612181740"), import("../../crm/js/reportkit.js?v=202612092056")]); }
       catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
       const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
       const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
@@ -2984,7 +3013,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612162256");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612181740");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3336,7 +3365,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612162256");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612181740");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3632,7 +3661,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612162256");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612181740");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3747,7 +3776,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612162256"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612181740"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3834,7 +3863,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612162256");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612181740");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
