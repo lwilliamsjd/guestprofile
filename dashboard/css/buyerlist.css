@@ -828,3 +828,17 @@ table.t.resp th{white-space:nowrap}
 table.t.mini th{letter-spacing:.05em}
 .rp-t th{letter-spacing:.04em !important;padding:5px 5px !important}
 .rp-t td{padding:4px 5px !important}
+
+/* Furthest level view (Dec 2026) */
+.tilebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-2px 0 10px}
+.tilebar .lbl{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tilebar .hint{margin:0}
+button.tile.tbtn{font:inherit;color:inherit;text-align:start;cursor:pointer;width:100%;display:flex;flex-direction:column;justify-content:flex-start}
+button.tile.tbtn:hover{border-color:#3a3a40}
+button.tile.tbtn.on{border-color:var(--red);outline:1px solid var(--red)}
+.pipelist div.click{cursor:pointer}
+.pipelist div.click:hover{background:rgba(255,255,255,.03)}
+.pipelist div.on{box-shadow:inset 2px 0 0 var(--red);padding-inline-start:6px}
+.pipelist div.subtot{padding-inline-start:16px;font-weight:600;background:rgba(91,155,255,.06)}
+.pipelist div.subtot .muted{font-weight:400}
+.rp-t tr.subtot td{background:#f3f6fb}

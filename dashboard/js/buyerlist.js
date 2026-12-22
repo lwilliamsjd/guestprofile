@@ -694,10 +694,11 @@ const UI = {
   lv: {}, state: '', zip: '', flag: '', exTest: true, exInternal: false,
   gran: 'weekly', measure: 'new', mapMetric: 'tot', stateView: 'us', mapLayer: 'states', dealersOn: false, zipQ: '', zipAll: false, pq: '', page: 0,
   sorts: { state: { k: 'tot', dir: -1 }, zip: { k: 'tot', dir: -1 }, people: { k: 'last', dir: -1 }, resp: { k: 'last', dir: -1 } },
-  modal: null, pview: 'list', rg: '', rOnly: true, rMore: {}, ans: null, gapStage: '12'
+  modal: null, pview: 'list', rg: '', rOnly: true, rMore: {}, ans: null, gapStage: '12',
+  lvView: 'reached', top: ''
 };
 function resetFilters() {
-  Object.assign(UI, { from: '', to: '', preset: 'all', state: '', zip: '', flag: '', exTest: true, exInternal: false, pq: '', page: 0, zipQ: '', ans: null, rMore: {} });
+  Object.assign(UI, { from: '', to: '', preset: 'all', state: '', zip: '', flag: '', top: '', exTest: true, exInternal: false, pq: '', page: 0, zipQ: '', ans: null, rMore: {} });
   DATA.levels.forEach(l => { UI.lv[l.code] = true; });
 }
 const bk = () => UI.basis === 'survey' ? 'sd' : 'cd';
@@ -715,12 +716,13 @@ function personPass(p, opt) {
     if (UI.zip && p.zip !== UI.zip) return false;
   }
   if (UI.ans) { const f = DATA.fmap && DATA.fmap[UI.ans.k]; if (f && fval(p, f).indexOf(UI.ans.v) < 0) return false; }
+  if (UI.top && p.top !== UI.top) return false; // furthest level reached (Overview tiles / Funnel status)
   return true;
 }
 function events(opt) {
   opt = opt || {};
   const from = opt.noRange ? '' : UI.from, to = opt.noRange ? '' : UI.to;
-  const key = [DATA.ver, UI.mode, UI.basis, from, to, JSON.stringify(UI.lv), opt.noGeo ? '-' : UI.state + '/' + UI.zip, UI.flag, UI.exTest, UI.exInternal, UI.ans ? UI.ans.k + '=' + UI.ans.v : ''].join('|');
+  const key = [DATA.ver, UI.mode, UI.basis, from, to, JSON.stringify(UI.lv), opt.noGeo ? '-' : UI.state + '/' + UI.zip, UI.flag, UI.exTest, UI.exInternal, UI.ans ? UI.ans.k + '=' + UI.ans.v : '', UI.top].join('|');
   if (CACHE.has(key)) return CACHE.get(key);
   const b = bk(), out = [];
   for (const p of DATA.people) {
@@ -878,6 +880,7 @@ function fsum(E) {
   if (UI.state) chips.push(`<span class="fchip">${UI.state === '__none' ? 'No location on file' : esc(UI.state) + ' · ' + esc(STATE_NAMES[UI.state] || '')}<button type="button" data-action="clear" data-v="state" aria-label="Clear state">${icon('x', 12)}</button></span>`);
   if (UI.zip) chips.push(`<span class="fchip">ZIP ${esc(UI.zip)}<button type="button" data-action="clear" data-v="zip" aria-label="Clear ZIP">${icon('x', 12)}</button></span>`);
   if (UI.flag) chips.push(`<span class="fchip">${UI.flag === 'test' ? 'Test accounts only' : 'Toyota &amp; agency only'}<button type="button" data-action="clear" data-v="flag" aria-label="Clear">${icon('x', 12)}</button></span>`);
+  if (UI.top) chips.push(topChip());
   if (UI.ans && DATA.fmap[UI.ans.k]) chips.push(`<span class="fchip">${esc(DATA.fmap[UI.ans.k].label)}: ${esc(UI.ans.v)}<button type="button" data-action="clear" data-v="ans" aria-label="Clear answer filter">${icon('x', 12)}</button></span>`);
   if (!UI.flag) parts.push(UI.exTest && UI.exInternal ? 'test and Toyota/agency excluded' : UI.exTest ? 'test accounts excluded' : UI.exInternal ? 'Toyota/agency excluded' : 'nothing excluded');
   return `${truncBanner()}<div class="fsum">${parts.join('<span class="sep">·</span>')}${chips.join('')}</div>`;
@@ -984,15 +987,27 @@ const GAP_BINS = [['Same day or earlier', g => g <= 0], ['1–7 days', g => g >=
 function funnelSegs(F) {
   const striped = 'repeating-linear-gradient(-45deg,#5B9BFF 0 4px,#2B4A7D 4px 8px)';
   const s = [
-    { k: 'Level 1 only', n: F.l1o.length, bg: '#9CA3AF', d: 'Website Handraiser, no My GR Account yet' },
+    { k: 'Level 1 only', n: F.l1o.length, bg: '#9CA3AF', d: 'Website Handraiser, no My GR Account yet', top: 'L1' },
     { k: 'Level 1 → Level 2', n: F.both2.length, bg: '#5B9BFF', d: 'Handraiser who then created a My GR Account' },
     { k: 'Level 2 direct', n: F.l2o2.length, bg: striped, d: 'My GR Account with no handraiser record in this file' }
   ];
-  if (F.hasL3) s.push({ k: 'Level 3 · Ready to Buy', n: F.l3.length, bg: lvl('L3').color, d: 'Reached My GR Ready to Buy' + (F.l3noL2 ? `, ${fmt0(F.l3noL2)} with no Level 2 record` : '') });
+  if (F.hasL3) s.push({ k: 'Level 3 · Ready to Buy', n: F.l3.length, bg: lvl('L3').color, d: 'Reached My GR Ready to Buy' + (F.l3noL2 ? `, ${fmt0(F.l3noL2)} with no Level 2 record` : ''), top: 'L3' });
   if (F.other) s.push({ k: 'Other', n: F.other, bg: '#A78BFA', d: 'Other campaigns only' });
   return s;
 }
-function tilesRow(E) {
+// Furthest level reached (Rob, Dec 2026): each person counted once, at the highest level they have reached so far
+// (Level 2, not yet Level 3 = a My GR Account with no Ready to Buy). Uses everything on file for that person.
+function topText(code) {
+  const hasL3 = DATA.present.has('L3');
+  if (code === 'L1') return { k: 'Level 1 only', d: `Website Handraiser, no My GR Account${hasL3 ? ' or Ready to Buy' : ''} yet` };
+  if (code === 'L2') return hasL3 ? { k: 'Level 2, not yet Level 3', d: 'My GR Account, not Ready to Buy yet' } : { k: 'Level 2', d: 'My GR Account' };
+  if (code === 'L3') return { k: 'Reached Level 3', d: 'My GR Ready to Buy' };
+  return { k: lvl(code).name, d: '' };
+}
+function topChip() { return UI.top ? `<span class="fchip">Furthest level: ${esc(topText(UI.top).k)}<button type="button" data-action="clear" data-v="top" aria-label="Clear furthest level">${icon('x', 12)}</button></span>` : ''; }
+function tilesRow(E, o) {
+  o = o || {};
+  if (UI.lvView === 'furthest') return tilesRowTop(E, o);
   const isP = UI.mode === 'people', P = uniqP(E), cnt = countLv(E), total = isP ? P.size : E.length;
   const W = windowCounts(), F = funnelStats(E);
   const delta = W.prev ? (W.cur - W.prev) / W.prev : null;
@@ -1006,6 +1021,21 @@ function tilesRow(E) {
     <div class="tile"><div class="big${delta != null ? (delta >= 0 ? ' green' : ' red') : ''}">${fmt0(W.cur)}</div><div class="tl">New in the last 7 days</div><div class="ts">${D.short(W.a)} – ${D.short(W.end)} · ${delta == null ? 'no prior week' : `<span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta * 100).toFixed(0)}%</span> vs ${fmt0(W.prev)} the 7 days before`}</div></div>
   </div>`;
 }
+function tilesRowTop(E, o) {
+  const P = Array.from(uniqP(E)), N = P.length, by = {};
+  P.forEach(p => { by[p.top] = (by[p.top] || 0) + 1; });
+  const lv = DATA.levels.filter(L => L.code !== 'OT'), n = 1 + lv.length;
+  const tile = L => {
+    const T = topText(L.code), c = by[L.code] || 0, none = !DATA.present.has(L.code), on = UI.top === L.code;
+    const inner = `<div class="big"${none ? ' style="opacity:.35"' : ''}>${fmt0(c)}</div><div class="tl">${lvChip(L.code)}${esc(T.k)}</div><div class="ts">${none ? 'None in this data yet' : `${esc(T.d)} · ${pctS(c, N || 1)} of people`}</div>`;
+    return o.print || none ? `<div class="tile" style="box-shadow:inset 0 2px 0 ${L.color}">${inner}</div>`
+      : `<button type="button" class="tile tbtn${on ? ' on' : ''}" style="box-shadow:inset 0 2px 0 ${L.color}" data-action="top" data-v="${L.code}" aria-pressed="${on}" title="${on ? 'Show everyone again' : 'Show only these people across the dashboard'}">${inner}</button>`;
+  };
+  return `<div class="tiles" style="grid-template-columns:repeat(${n},minmax(0,1fr))">
+    <div class="tile"><div class="big">${fmt0(N)}</div><div class="tl">People on the list</div><div class="ts">Each counted once, at the furthest level reached</div></div>
+    ${lv.map(tile).join('')}
+  </div>`;
+}
 function sumRows(P) { let n = 0; P.forEach(p => { n += p.recs.length; }); return n; }
 
 /* ---------- funnel ---------- */
@@ -1015,7 +1045,9 @@ function funnelCard(E) {
   if (!F.P.length) return h + emptyState();
   const segs = funnelSegs(F), L3c = lvl('L3').color;
   h += `<div class="pipe">${segs.filter(s => s.n).map(s => `<i style="width:${s.n / N * 100}%;background:${s.bg}" title="${esc(s.k)}: ${fmt0(s.n)} (${pctS(s.n, N)})"></i>`).join('')}</div>`;
-  h += `<div class="pipelist" style="grid-template-columns:minmax(0,1fr)">${segs.map(s => `<div title="${esc(s.d)}"><span><span class="dotc" style="background:${s.bg}"></span>${esc(s.k)} <span class="muted" style="font-size:11.5px">· ${esc(s.d)}</span></span><b>${fmt0(s.n)} <span class="muted" style="font-weight:500">${pctS(s.n, N)}</span></b></div>`).join('')}</div>`;
+  const rowOf = (s, cls) => { const t = s.top, on = t && UI.top === t; return `<div class="${cls || ''}${t ? ' click' : ''}${on ? ' on' : ''}" title="${esc(s.d)}${t ? (on ? ' · click to show everyone again' : ' · click to show only these people') : ''}"${t ? ` data-action="top" data-v="${t}" role="button" tabindex="0" aria-pressed="${on}"` : ''}><span>${s.bg ? `<span class="dotc" style="background:${s.bg}"></span>` : ''}${esc(s.k)} <span class="muted" style="font-size:11.5px">· ${esc(s.d)}</span></span><b>${fmt0(s.n)} <span class="muted" style="font-weight:500">${pctS(s.n, N)}</span></b></div>`; };
+  const l2Sub = F.hasL3 ? { k: 'Level 2, not yet Level 3', n: F.both2.length + F.l2o2.length, d: 'the two rows above together: a My GR Account, not Ready to Buy yet', top: 'L2' } : null;
+  h += `<div class="pipelist" style="grid-template-columns:minmax(0,1fr)">${segs.map((s, i) => rowOf(s) + (l2Sub && s.k === 'Level 2 direct' ? rowOf(l2Sub, 'subtot') : '')).join('')}</div>`;
   if (!F.hasL3) h += `<div class="hint" style="margin-top:6px"><span class="dotc" style="background:${L3c}"></span> Level 3 · My GR Ready to Buy: none in this data yet. It appears here once an export with Ready to Buy records is loaded.</div>`;
   const med = median(F.gaps), med23 = median(F.gaps23);
   const box = (v, k, c) => `<div class="inner" style="border-top:2px solid ${c}"><div class="n" style="color:${c}">${v}</div><div class="muted" style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px">${k}</div></div>`;
@@ -1390,7 +1422,9 @@ function notesCard() {
 function vOverview() {
   const E = events();
   let h = pageHead('Buyer List Overview', subline(), headActions());
-  h += fbar() + fsum(E) + tilesRow(E);
+  h += fbar() + fsum(E);
+  h += `<div class="tilebar"><span class="lbl">Level tiles</span>${segUI('lvView', [['reached', 'Everyone who reached each level'], ['furthest', 'Furthest level only']], 'Level tiles')}${UI.lvView === 'furthest' ? '<span class="hint">Each person once, at the highest level reached. Click a tile to show only those people.</span>' : ''}</div>`;
+  h += tilesRow(E);
   h += `<div class="row r-2-1"><div class="card">${trendCard(E, { id: 'ov', height: 230 })}</div><div class="card">${funnelCard(E)}</div></div>`;
   h += `<div class="row r-3-2"><div class="card">${mapCard(E, { id: 'ov' })}</div><div class="card">${zipCard(E, { compact: true })}</div></div>`;
   h += `<div class="card" id="notes">${notesCard()}</div>`;
@@ -2131,6 +2165,7 @@ function scopeText() {
   if (UI.state) out.push(UI.state === '__none' ? 'No location on file' : 'State: ' + (STATE_NAMES[UI.state] || UI.state));
   if (UI.zip) out.push('ZIP ' + UI.zip);
   if (UI.ans && DATA.fmap[UI.ans.k]) out.push(DATA.fmap[UI.ans.k].label + ': ' + UI.ans.v);
+  if (UI.top) out.push('Furthest level: ' + topText(UI.top).k);
   if (UI.flag) out.push(UI.flag === 'test' ? 'Test accounts only' : 'Toyota & agency only');
   else { out.push('Test accounts ' + (UI.exTest ? 'excluded' : 'included')); out.push('Toyota & agency ' + (UI.exInternal ? 'excluded' : 'included')); }
   return out;
@@ -2184,7 +2219,7 @@ function rpFunnel(E) {
   const hist = (gaps, c, title) => { if (!gaps.length) return ''; const Bk = GAP_BINS.map(b => ({ k: b[0], n: gaps.filter(b[1]).length })), mx = Math.max.apply(null, Bk.map(b => b.n).concat([1])); return `<div><div class="sectitle" style="margin-top:10px">${title}</div>${Bk.map(b => `<div class="hbar rp-hb"><div class="sec">${b.k}</div><div class="trk"><i style="width:${b.n / mx * 100}%;background:${c}"></i></div><div class="v">${fmt0(b.n)}</div></div>`).join('')}</div>`; };
   return `<div class="rp-card"><div class="rp-ch"><h3>Funnel status</h3><span>${plural(F.P.length, 'person', 'people')}</span></div>
     <div class="pipe">${segs.filter(s => s.n).map(s => `<i style="width:${s.n / N * 100}%;background:${s.bg}"></i>`).join('')}</div>
-    <table class="t mini rp-t"><tbody>${segs.map(s => `<tr><td><span class="dotc" style="background:${s.bg}"></span><b>${s.k}</b> <span class="muted">· ${s.d}</span></td><td class="num"><b>${fmt0(s.n)}</b></td><td class="num muted">${pctS(s.n, N)}</td></tr>`).join('')}</tbody></table>
+    <table class="t mini rp-t"><tbody>${segs.map(s => `<tr><td><span class="dotc" style="background:${s.bg}"></span><b>${s.k}</b> <span class="muted">· ${s.d}</span></td><td class="num"><b>${fmt0(s.n)}</b></td><td class="num muted">${pctS(s.n, N)}</td></tr>` + (F.hasL3 && s.k === 'Level 2 direct' ? `<tr class="subtot"><td><b>Level 2, not yet Level 3</b> <span class="muted">· both Level 2 rows above</span></td><td class="num"><b>${fmt0(F.both2.length + F.l2o2.length)}</b></td><td class="num muted">${pctS(F.both2.length + F.l2o2.length, N)}</td></tr>` : '')).join('')}</tbody></table>
     <div class="rp-stats"${F.hasL3 ? ' style="grid-template-columns:repeat(4,minmax(0,1fr))"' : ''}>${stat(pctS(F.both.length, F.l1, 1), 'L1 → L2 conversion', '#5B9BFF')}${stat(med == null ? '—' : fmt0(med), 'Median days L1 → L2', 'var(--amber)')}${F.hasL3 ? stat(pctS(F.l23.length, F.l2n, 1), 'L2 → L3 conversion', L3c) + stat(med23 == null ? '—' : fmt0(med23), 'Median days L2 → L3', 'var(--amber)') : ''}</div>
     ${F.hasL3 && F.gaps23.length ? `<div class="rp-hsplit">${hist(F.gaps, '#5B9BFF', 'Time from L1 to L2')}${hist(F.gaps23, L3c, 'Time from L2 to L3')}</div>` : hist(F.gaps, '#5B9BFF', 'Time from L1 to L2')}
     <div class="rp-foot">Conversion = people at both levels ÷ people at the earlier level. Days are by ${esc(basisLabel().toLowerCase())}${UI.basis === 'created' && DATA.initialLoad ? '; the first load stretches the L1 → L2 gaps' : ''}.${F.hasL3 ? '' : ' No Level 3 (Ready to Buy) records in this data yet.'}</div></div>`;
@@ -2277,7 +2312,7 @@ function reportHtml() {
   const B = {
     // same header band as the other GR GT reports (crm/js/reportkit.js)
     cover: () => `<header class="rp-band"><div><div class="rp-eyebrow">GR GT CONCIERGE</div><h1>${esc(P.title || 'GR GT Buyer List Report')}</h1><div class="rp-sub">GR GT buyer list · data through ${esc(asOfTxt)}${P.by ? ` · prepared by ${esc(P.by)}` : ''} · ${todayLong()}</div></div><img src="${GRGT_LOGO}" alt="GR GT"></header><div class="rp-scope"><b>Scope</b> ${esc(scopeText().join(' · '))}</div>`,
-    kpis: () => tilesRow(E),
+    kpis: () => tilesRow(E, { print: true }),
     note: () => `<div class="rp-note"><div class="sectitle">Note</div>${esc(P.note.trim()).replace(/\n+/g, ' ')}</div>`,
     takeaways: () => `<div class="rp-card rp-take"><div class="rp-ch"><h3>Key takeaways</h3></div><ul>${takeaways(E).map(t => `<li>${t}</li>`).join('')}</ul></div>`,
     weekly: () => rpChart(E, 'weekly', 'Sign-ups by week', `New ${unitWord()} per week (Mon–Sun) · by ${basisLabel().toLowerCase()}`, Math.max(170, (land ? 330 : 300) - noteH - titleH)),
@@ -2411,6 +2446,7 @@ const ACTIONS = {
   preset: el => { applyPreset(el.dataset.v); render(); },
   'reset-filters': () => { resetFilters(); render(); toast('Filters reset.'); },
   clear: el => { const k = el.dataset.v; UI[k] = ''; UI.page = 0; render(); },
+  top: el => { const v = el.dataset.v; UI.top = UI.top === v ? '' : v; UI.page = 0; render(); if (UI.top) toast(`Showing only ${topText(v).k}: ${fmt0(uniqP(events()).size)} people. Open People for the list, or click again to show everyone.`); },
   zoom: el => zoom(el.dataset.k),
   state: el => { const s = el.dataset.st; UI.state = UI.state === s ? '' : s; UI.zip = ''; UI.page = 0; render(); },
   zip: el => { UI.zip = el.dataset.zip; UI.tab = 'people'; UI.page = 0; render(); window.scrollTo(0, 0); },
@@ -2511,6 +2547,7 @@ function renderSearch(q) {
 function onKey(ev) {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); const g = document.getElementById('gsearch'); if (g) g.focus(); return; }
   if (ev.key === 'Escape') { if (UI.modal) { UI.modal = null; renderModal(); } else if (REPORT.preview) closePreview(); closeMenus(); return; }
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.getAttribute && ev.target.getAttribute('role') === 'button' && ev.target.dataset.action === 'top') { ev.preventDefault(); ACTIONS.top(ev.target); return; }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'gsearch') { const q = ev.target.value.trim(); if (q) { ACTIONS['search-all']({ dataset: { q } }); } }
 }
 async function init() {
