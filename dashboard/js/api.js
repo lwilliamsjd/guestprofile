@@ -1,8 +1,8 @@
 // Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
 // Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612212040";
-import { activeSession, markActive, sendExport } from "../../crm/js/security.js?v=202612212040";
+import { supabase } from "./supabase-client.js?v=202612212047";
+import { activeSession, markActive, sendExport } from "../../crm/js/security.js?v=202612212047";
 export { supabase };
 
 export const signIn = (email, password) => (markActive(), supabase.auth.signInWithPassword({ email, password }));
@@ -57,6 +57,14 @@ export async function cachePut(key, objs) {
 }
 export function clearCache() { try { indexedDB.deleteDatabase(IDB); } catch (e) {} }
 
+// Tries a read up to 3 times, waiting a little longer each time (a busy moment on the server passes).
+async function retry(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); }
+    catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (i + 1) ** 2)); }
+  }
+}
+
 export async function loadRecords() {
   const { data: imps, error } = await supabase.from("dashboard_imports").select("*")
     .not("completed_at", "is", null).is("undone_at", null).order("completed_at", { ascending: false }).limit(1);
@@ -65,13 +73,32 @@ export async function loadRecords() {
   if (!imp) { clearCache(); return { objs: [], imp: null }; }
   const key = String(imp.id), hit = await cacheGet(key);
   if (Array.isArray(hit) && hit.length === imp.row_count) return { objs: hit, imp, cached: true };
-  // every page at once (Supabase sends at most 1000 rows per request)
-  const pages = Math.ceil((imp.row_count || 0) / PAGE);
-  const out = await Promise.all(Array.from({ length: pages }, async (_, p) => {
-    const { data, error: e } = await supabase.from("dashboard_records").select("rec").eq("import_id", imp.id).order("id").range(p * PAGE, p * PAGE + PAGE - 1);
+  // Supabase sends at most 1000 rows per request, so the list comes in pages. Each page asks for its own
+  // span of ids and goes straight to those rows. (Skipping with an offset re-read everything before the
+  // page, for every page at once, and timed out as the list grew.) A few at a time, with retries.
+  const edge = (asc) => retry(async () => {
+    const { data, error: e } = await supabase.from("dashboard_records").select("id").eq("import_id", imp.id).order("id", { ascending: asc }).limit(1);
     if (e) throw e;
-    return (data || []).map((r) => r.rec);
-  }));
+    return data?.[0]?.id;
+  });
+  const [lo, hi] = await Promise.all([edge(true), edge(false)]);
+  const out = [];
+  if (lo != null) {
+    const pages = Math.floor((hi - lo) / PAGE) + 1;
+    let next = 0;
+    const worker = async () => {
+      while (next < pages) {
+        const p = next++;
+        out[p] = await retry(async () => {
+          const { data, error: e } = await supabase.from("dashboard_records").select("rec").eq("import_id", imp.id)
+            .gte("id", lo + p * PAGE).lt("id", lo + (p + 1) * PAGE).order("id").limit(PAGE);
+          if (e) throw e;
+          return (data || []).map((r) => r.rec);
+        });
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+  }
   const objs = out.flat();
   if (objs.length === imp.row_count) cachePut(key, objs);
   return { objs, imp };
@@ -112,10 +139,10 @@ export async function saveImport({ file_name, rows, people_count, found_count, r
 // so this goes in batches through the SALES DASHBOARD: REMOVE OLDER LISTS IN BATCHES SQL; until
 // that has run it falls back to one delete per older import.
 async function pruneOldRecords(keepId) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0, failed = 0; i < 100; i++) {
     const { data: left, error } = await supabase.rpc("dashboard_prune_old_records");
     if (!error) { if (!left) return; continue; }
-    if (!/dashboard_prune_old_records|function|schema cache/i.test(error.message || "")) return;
+    if (!/dashboard_prune_old_records|function|schema cache/i.test(error.message || "")) { if (++failed > 3) return; await new Promise((r) => setTimeout(r, 1500)); continue; }
     const { data: old } = await supabase.from("dashboard_imports").select("id").neq("id", keepId);
     for (const o of old || []) await supabase.from("dashboard_records").delete().eq("import_id", o.id);
     return;
@@ -126,6 +153,7 @@ async function pruneOldRecords(keepId) {
 // admin to review. Returns how many newly dropped off (0 until the KEEP THE LAST 3 LISTS SQL has run).
 // Tries twice (the second run is quicker once the lists are in memory); null = it could not run.
 async function checkDropoffs() {
+  try { await supabase.rpc("dashboard_refresh_stats"); } catch { /* only makes the check quicker */ }
   for (let i = 0; i < 2; i++) {
     try {
       const { data, error } = await supabase.rpc("dashboard_check_dropoffs");

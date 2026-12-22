@@ -2885,3 +2885,44 @@ end $$;
 revoke execute on function public.login_history(integer) from public, anon;
 grant execute on function public.login_history(integer) to authenticated;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- SALES DASHBOARD: LIGHTER CLEANUP AND DROP-OFF CHECK (Dec 2026, Rob)
+-- On Dec 21 both ran past the 8 second limit right after an import, so older lists stayed stored and
+-- the drop-off check didn't run. The cleanup now removes 2000 rows of one old list per call and no
+-- longer counts what is left (returns 1 while there is more, 0 when done). The drop-off check first
+-- refreshes the table's statistics, which are out of date right after an import and led Postgres to a
+-- slow plan. Same rules as before: the last 3 finished lists are kept.
+-- Safe to run more than once.
+-- ============================================================
+create or replace function public.dashboard_prune_old_records()
+returns integer language plpgsql security definer set search_path = public as $$
+declare keep uuid[]; old uuid;
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  select array_agg(id) into keep from (
+    select i.id from dashboard_imports i where i.completed_at is not null and i.undone_at is null
+     order by i.completed_at desc limit 3) k;
+  if keep is null then return 0; end if;
+  -- older imports, plus abandoned unfinished ones (an import still running is left alone)
+  select i.id into old from dashboard_imports i
+   where i.id <> all(keep) and (i.completed_at is not null or i.created_at < now() - interval '1 hour')
+     and exists (select 1 from dashboard_records r where r.import_id = i.id)
+   order by i.created_at limit 1;
+  if old is null then return 0; end if;
+  delete from dashboard_records where id in (
+    select r.id from dashboard_records r where r.import_id = old order by r.id limit 2000);
+  return 1;
+end $$;
+revoke execute on function public.dashboard_prune_old_records() from public, anon;
+grant execute on function public.dashboard_prune_old_records() to authenticated;
+
+create or replace function public.dashboard_refresh_stats()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  analyze dashboard_records (id, import_id, em);
+end $$;
+revoke execute on function public.dashboard_refresh_stats() from public, anon;
+grant execute on function public.dashboard_refresh_stats() to authenticated;
+notify pgrst, 'reload schema';
