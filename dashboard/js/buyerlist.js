@@ -200,9 +200,26 @@ function isInternal(em, fn, ln) {
 }
 
 /* =====================================================================
-   BUILD — records -> people (matched on email) + data notes
+   BUILD — records -> people (matched on Acxiom ID or email) + data notes
    ===================================================================== */
 let DATA = null, VER = 0;
+// One Guest = every row that shares an Acxiom ID or an email, directly or through another row (Rob, Dec 2026):
+// the feed sends a new row for every update, and some people sign up with more than one email.
+// rows: [{ em, id }]. Returns a function: row index -> group key. An ID seen with more than 10 emails is
+// treated as a placeholder and not used to join people.
+function personGroups(rows) {
+  const up = new Map(), find = k => { let r = k; while (up.get(r) !== r) r = up.get(r); while (up.get(k) !== r) { const n = up.get(k); up.set(k, r); k = n; } return r; };
+  const add = k => { if (!up.has(k)) up.set(k, k); return k; };
+  const seen = new Map();
+  rows.forEach(r => { if (r.id && r.em) { if (!seen.has(r.id)) seen.set(r.id, new Set()); seen.get(r.id).add(r.em); } });
+  const okId = id => !!id && !/^0+$/.test(id) && !(seen.has(id) && seen.get(id).size > 10);
+  const keys = rows.map((r, i) => {
+    const e = r.em ? add('em:' + r.em) : '', d = okId(r.id) ? add('id:' + r.id) : '';
+    if (e && d) { const a = find(e), b = find(d); if (a !== b) up.set(b, a); }
+    return e || d || add('row:' + i);
+  });
+  return i => find(keys[i]);
+}
 const CACHE = new Map();
 function seedObjs() {
   const R = SEED.rich || {}, U = SEED.unsub || {}, T = SEED.trec || {}, K = SEED.contact || {};
@@ -224,7 +241,7 @@ function buildData(objs, meta) {
     if (zip && zr.replace(/\D/g, '') !== zip) zipFixed++;
     const sv = normDay(o.sv);
     const cc = String(o.cc || (j && (j.CampaignCd || j.EventCampaignCd)) || '').trim();
-    const r = { i, id: o.id == null ? '' : String(o.id).replace(/\.0+$/, ''), camp: String(o.camp || '').trim(), cc, lvl: levelOf(o.camp, cc), ts, cd: ts.slice(0, 10), sd: sv || ts.slice(0, 10), sv, em, fn, ln, st: normState(o.st || (j && j.State) || ''), zip, zr, city: tcase(String(o.city || (j && j.City) || '').trim()), j, x: o.x || null, unsub: String(o.unsub == null ? '' : o.unsub).trim() };
+    const r = { i, id: o.id == null ? '' : String(o.id).trim().replace(/\.0+$/, ''), camp: String(o.camp || '').trim(), cc, lvl: levelOf(o.camp, cc), ts, cd: ts.slice(0, 10), sd: sv || ts.slice(0, 10), sv, em, fn, ln, st: normState(o.st || (j && j.State) || ''), zip, zr, city: tcase(String(o.city || (j && j.City) || '').trim()), j, x: o.x || null, unsub: String(o.unsub == null ? '' : o.unsub).trim() };
     r.rtd = flagY(o.rtd) || !!(j && flagY(j.RTDFlag));
     r.undeliv = String(o.undeliv == null ? '' : o.undeliv).trim();
     const jp = k => j && j[k] != null && typeof j[k] !== 'object' ? String(j[k]).trim() : '', cv = v => String(v == null ? '' : v).trim(), phn = v => cv(v).replace(/^(\d+)\.0+$/, '$1');
@@ -237,7 +254,8 @@ function buildData(objs, meta) {
     recs.push(r);
   });
   // Right to Delete: everyone with an RTD record is left out entirely
-  const keyOf = r => r.em || ('id:' + (r.id || r.i));
+  recs.forEach((r, n) => { r.n = n; });
+  const groupOf = personGroups(recs), keyOf = r => groupOf(r.n);
   const rtdSet = new Set(); recs.forEach(r => { if (r.rtd) rtdSet.add(keyOf(r)); });
   const kept = rtdSet.size ? recs.filter(r => !rtdSet.has(keyOf(r))) : recs;
   kept.sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.i - b.i);
@@ -245,9 +263,10 @@ function buildData(objs, meta) {
   kept.forEach(r => {
     const key = keyOf(r);
     let p = map.get(key);
-    if (!p) { p = { key, em: r.em, fn: '', ln: '', st: '', zip: '', city: '', ids: new Set(), recs: [], first: {}, test: false, internal: false, j: null, x: null, sq: null, unsub: '', undeliv: '', junk: false, ph: '', mob: '', ph2: '', addr: null, zr: '' }; map.set(key, p); }
+    if (!p) { p = { key, em: '', ems: [], fn: '', ln: '', st: '', zip: '', city: '', ids: new Set(), recs: [], first: {}, test: false, internal: false, j: null, x: null, sq: null, unsub: '', undeliv: '', junk: false, ph: '', mob: '', ph2: '', addr: null, zr: '' }; map.set(key, p); }
     p.recs.push(r);
     if (r.id) p.ids.add(r.id);
+    if (r.em) { p.em = r.em; if (!p.ems.includes(r.em)) p.ems.push(r.em); } // shown email = the newest one
     if (r.fn || r.ln) { p.fn = r.fn; p.ln = r.ln; }
     if (r.st) { p.st = r.st; p.zip = r.zip; p.city = r.city; p.zr = r.zr; }
     if (r.ph) p.ph = r.ph; if (r.mob) p.mob = r.mob; if (r.ph2) p.ph2 = r.ph2; if (r.a1) p.addr = r;
@@ -324,7 +343,9 @@ function buildNotes() {
   const l3p = real.filter(p => has(p, 'L3')), l3n = l3p.filter(p => !has(p, 'L2'));
   if (l3p.length && l3n.length) out.push({ sev: 'purple', title: `${fmt0(l3n.length)} of ${plural(l3p.length, 'Ready to Buy person', 'Ready to Buy people')} have no My GR Account record`, body: 'They reached Level 3 with no Level 2 record in this data. The funnel still counts them at Level 3; L2 → L3 conversion only counts people with both.' });
   const multi = P.filter(p => p.ids.size > 1).length;
-  if (multi) out.push({ sev: 'purple', title: `${plural(multi, 'person', 'people')} carry more than one Acxiom ID`, body: 'People are matched on email address, not Acxiom ID, so each person counts once.' });
+  if (multi) out.push({ sev: 'purple', title: `${plural(multi, 'person', 'people')} carry more than one Acxiom ID`, body: 'Rows that share an Acxiom ID or an email are one person, so each person counts once.' });
+  const multiEm = P.filter(p => p.ems.length > 1).length;
+  if (multiEm) out.push({ sev: 'purple', title: `${plural(multiEm, 'person', 'people')} used more than one email`, body: 'Their rows share an Acxiom ID, so they are counted as one person. Open a person to see every email.' });
   if (DATA.zipFixed) out.push({ sev: 'purple', title: `${plural(DATA.zipFixed, 'ZIP code')} cleaned`, body: 'ZIP+4 values are cut to 5 digits and dropped leading zeros restored (NJ, MA, CT, PR), so each ZIP groups correctly.' });
   if (DATA.skipped) out.push({ sev: 'red', title: `${plural(DATA.skipped, 'row')} skipped`, body: 'These rows had no readable Creation_Timestamp.' });
   if (DATA.truncated) out.unshift({ sev: 'red', title: `This export holds ${fmt0(DATA.truncated.got)} of the ${fmt0(DATA.truncated.of)} records FileMaker found`, body: 'The export stopped part way, so every count is too low. Re-run the export and load it again; if it stops at the same place, export as a Merge file (.mer), which this dashboard also reads.', pbody: 'The FileMaker export stopped part way, so every count in this report is too low.' });
@@ -612,7 +633,7 @@ function ansCard(P, f, color) {
 function respRows(E, fields) {
   const P = Array.from(uniqP(E)), q = (UI.pq || '').trim().toLowerCase();
   let rows = UI.rOnly ? P.filter(p => fields.some(f => fval(p, f).length)) : P;
-  if (q) rows = rows.filter(p => p.name.toLowerCase().includes(q) || p.em.includes(q) || p.zip.startsWith(q) || p.st.toLowerCase() === q || fields.some(f => fval(p, f).some(v => v.toLowerCase().includes(q))));
+  if (q) rows = rows.filter(p => p.name.toLowerCase().includes(q) || p.ems.some(m => m.includes(q)) || p.zip.startsWith(q) || p.st.toLowerCase() === q || fields.some(f => fval(p, f).some(v => v.toLowerCase().includes(q))));
   const s = UI.sorts.resp, fk = s.k.indexOf('f:') === 0 ? DATA.fmap[s.k.slice(2)] : null;
   const key = fk ? (p => { const v = fval(p, fk)[0]; if (v == null) return null; return Array.isArray(fk.order) ? fk.order.indexOf(v) : v.toLowerCase(); }) : s.k === 'name' ? (p => (p.ln + ' ' + p.fn).toLowerCase() || '~') : s.k === 'top' ? (p => p.top) : (p => p.last);
   return rows.slice().sort((x, y) => {
@@ -1501,7 +1522,7 @@ function vGeo() {
 }
 function peopleList(E) {
   const P = Array.from(uniqP(E)), b = bk(), q = (UI.pq || '').trim().toLowerCase();
-  let rows = q ? P.filter(p => (p.name.toLowerCase().includes(q) || p.em.includes(q) || p.zip.startsWith(q) || p.st.toLowerCase() === q || Array.from(p.ids).some(id => id === q))) : P;
+  let rows = q ? P.filter(p => (p.name.toLowerCase().includes(q) || p.ems.some(m => m.includes(q)) || p.zip.startsWith(q) || p.st.toLowerCase() === q || Array.from(p.ids).some(id => id === q))) : P;
   const s = UI.sorts.people;
   const f = { name: p => (p.ln + ' ' + p.fn).toLowerCase() || '~', em: p => p.em, top: p => p.top, L1: p => p.first.L1 ? p.first.L1[b] : (s.dir > 0 ? '9' : ''), L2: p => p.first.L2 ? p.first.L2[b] : (s.dir > 0 ? '9' : ''), L3: p => p.first.L3 ? p.first.L3[b] : (s.dir > 0 ? '9' : ''), st: p => p.st || (s.dir > 0 ? '~' : ''), zip: p => p.zip || (s.dir > 0 ? '~' : ''), n: p => p.recs.length, last: p => p.last }[s.k] || (p => p.last);
   rows = rows.slice().sort((x, y) => { const a = f(x), c = f(y); return a === c ? (x.last < y.last ? 1 : -1) : (a > c ? 1 : -1) * s.dir; });
@@ -1540,10 +1561,10 @@ function renderModal() {
   if (!p) { root.innerHTML = ''; return; }
   const recs = p.recs.slice().reverse();
   root.innerHTML = `<div class="modal-bg" data-action="modal-bg"><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div class="mh"><h3 id="mtitle">${esc(p.name || '(no name)')}</h3><button type="button" class="iconbtn" data-action="close-modal" aria-label="Close">${icon('x', 18)}</button></div><div class="mb">
-    <div class="grid2" style="margin-bottom:14px"><dl class="kv left"><dt>Email</dt><dd>${esc(p.em || '—')}</dd><dt>Levels</dt><dd>${p.levels.map(c => lvName(c)).join(' &nbsp; ')}</dd><dt>Location</dt><dd>${p.city ? esc(p.city) + ', ' : ''}${p.st ? esc(p.st + ' · ' + (STATE_NAMES[p.st] || '')) : '—'}${p.zip ? ' · ' + esc(p.zip) : ''}</dd><dt>Acxiom ID${p.ids.size > 1 ? 's' : ''}</dt><dd>${esc(Array.from(p.ids).join(', ') || '—')}</dd></dl>
+    <div class="grid2" style="margin-bottom:14px"><dl class="kv left"><dt>Email${p.ems.length > 1 ? 's' : ''}</dt><dd>${esc(p.ems.slice().reverse().join(', ') || '—')}</dd><dt>Levels</dt><dd>${p.levels.map(c => lvName(c)).join(' &nbsp; ')}</dd><dt>Location</dt><dd>${p.city ? esc(p.city) + ', ' : ''}${p.st ? esc(p.st + ' · ' + (STATE_NAMES[p.st] || '')) : '—'}${p.zip ? ' · ' + esc(p.zip) : ''}</dd><dt>Acxiom ID${p.ids.size > 1 ? 's' : ''}</dt><dd>${esc(Array.from(p.ids).join(', ') || '—')}</dd></dl>
     <dl class="kv left">${p.levels.map(c => `<dt>${esc(c)} first seen</dt><dd>Created ${D.short(p.first[c].cd)}, ${p.first[c].cd.slice(0, 4)} · survey ${D.short(p.first[c].sd)}, ${p.first[c].sd.slice(0, 4)}</dd>`).join('')}<dt>Feed rows</dt><dd>${fmt0(p.recs.length)}</dd>${p.test ? '<dt>Flag</dt><dd><span class="tag red">Test account</span></dd>' : ''}${p.internal ? '<dt>Flag</dt><dd><span class="tag amber">Toyota / agency</span></dd>' : ''}</dl></div>
     ${personRich(p)}
-    <div class="sectitle">Every row in the file</div><div class="tw"><table class="t mini"><thead><tr><th>Record created</th><th>Campaign</th><th>Survey date</th><th>Name on row</th><th>State</th><th>ZIP as sent</th><th>Acxiom ID</th></tr></thead><tbody>${recs.map(r => `<tr><td class="nowrap">${D.short(r.cd)}, ${r.cd.slice(0, 4)} <span class="muted">${D.time12(r.ts)}</span></td><td class="nowrap">${lvChip(r.lvl)}${esc(r.camp)}</td><td class="nowrap">${r.sv ? D.short(r.sv) + ', ' + r.sv.slice(0, 4) : '<span class="muted">—</span>'}</td><td>${esc((r.fn + ' ' + r.ln).trim() || '—')}</td><td>${esc(r.st || '—')}</td><td class="code">${esc(r.zr || '—')}</td><td class="sec">${esc(r.id)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="sectitle">Every row in the file</div><div class="tw"><table class="t mini"><thead><tr><th>Record created</th><th>Campaign</th><th>Survey date</th><th>Name on row</th>${p.ems.length > 1 ? '<th>Email on row</th>' : ''}<th>State</th><th>ZIP as sent</th><th>Acxiom ID</th></tr></thead><tbody>${recs.map(r => `<tr><td class="nowrap">${D.short(r.cd)}, ${r.cd.slice(0, 4)} <span class="muted">${D.time12(r.ts)}</span></td><td class="nowrap">${lvChip(r.lvl)}${esc(r.camp)}</td><td class="nowrap">${r.sv ? D.short(r.sv) + ', ' + r.sv.slice(0, 4) : '<span class="muted">—</span>'}</td><td>${esc((r.fn + ' ' + r.ln).trim() || '—')}</td>${p.ems.length > 1 ? `<td class="sec">${esc(r.em || '—')}</td>` : ''}<td>${esc(r.st || '—')}</td><td class="code">${esc(r.zr || '—')}</td><td class="sec">${esc(r.id)}</td></tr>`).join('')}</tbody></table></div>
   </div><div class="mf"><button type="button" class="btn" data-action="close-modal">Close</button></div></div></div>`;
 }
 
@@ -1659,10 +1680,11 @@ function rowsToObjs(rows) {
   return null;
 }
 // Everyone who reached Level 3 (My GR Ready to Buy), minus test and Toyota/agency people,
-// in the columns the Guest Tracker Level 3 import reads. Date = their first Level 3 day.
+// in the columns the Guest Tracker Level 3 import reads. Date = their first Level 3 day; email = the one
+// they first reached Level 3 with, so someone already sent is matched, not added again under a newer email.
 function level3Handoff() {
   return DATA.people.filter(p => p.first.L3 && !p.test && !p.internal && p.name).map(p => ({
-    name: p.name, email: p.em || '', phone: p.mob || p.ph || p.ph2 || '', zip: p.zip || '', date: p.first.L3.cd,
+    name: p.name, email: (p.recs.find(r => r.lvl === 'L3' && r.em) || {}).em || p.em || '', phone: p.mob || p.ph || p.ph2 || '', zip: p.zip || '', date: p.first.L3.cd,
   }));
 }
 async function onFilePicked(file) {
@@ -1745,7 +1767,7 @@ function openPersonFromHash() {
   const m = /^#person=(.+)$/.exec(location.hash || ''); if (!m || !DATA) return;
   let key = ''; try { key = decodeURIComponent(m[1]).trim().toLowerCase(); } catch (e) { return; }
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
-  const p = DATA.people.find(x => x.key === key);
+  const p = DATA.people.find(x => x.ems.includes(key));
   if (!p) { toast('That person is not in the current buyer list view.'); return; }
   UI.modal = { key: p.key }; closeMenus(); renderModal();
 }
@@ -1763,12 +1785,14 @@ function scrub(v, depth) {
 }
 function cleanObjs(objs) {
   const emOf = o => { const j = parseJ(o.json); return String(o.em || (j && j.Email) || '').trim().toLowerCase(); };
+  // Right to Delete covers the whole person: every row under their Acxiom ID or any of their emails
+  const groupOf = personGroups(objs.map(o => ({ em: emOf(o), id: o.id == null ? '' : String(o.id).trim().replace(/\.0+$/, '') })));
   const rtd = new Set();
-  objs.forEach(o => { const j = parseJ(o.json); if (flagY(o.rtd) || (j && flagY(j.RTDFlag))) rtd.add(emOf(o) || ('id:' + o.id)); });
+  objs.forEach((o, i) => { const j = parseJ(o.json); if (flagY(o.rtd) || (j && flagY(j.RTDFlag))) rtd.add(groupOf(i)); });
   let fc = 0; const rows = [];
-  for (const o of objs) {
+  for (const [i, o] of objs.entries()) {
     const f = Number(String(o.fc == null ? '' : o.fc).replace(/[^\d.]/g, '')); if (f > fc) fc = f;
-    if (rtd.has(emOf(o) || ('id:' + o.id))) continue;
+    if (rtd.has(groupOf(i))) continue;
     const ts = normTs(o.ts); if (!ts) continue;
     const r = { ts };
     ['id', 'camp', 'em', 'fn', 'ln', 'st', 'zip', 'cc', 'city', 'unsub', 'undeliv', 'trec'].forEach(k => { const v = o[k]; if (v != null && String(v).trim() !== '') r[k] = typeof v === 'number' ? v : String(v); });
@@ -1967,7 +1991,7 @@ function rtbCols(o) {
   add('Acxiom individual ID', 'acxiom_individual_id', p => latestId(p), 'Text', 'Acxiom person ID from the most recent record. Email is the match key the dashboard uses.', { text: true });
   add('First name', 'first_name', p => p.fn, 'Text', 'From the most recent record with a name.');
   add('Last name', 'last_name', p => p.ln, 'Text', 'From the most recent record with a name.');
-  add('Email', 'email', p => p.em, 'Email', 'Lowercase. One row per email address.');
+  add('Email', 'email', p => p.em, 'Email', 'Lowercase. One row per person; the newest email if they used more than one.');
   add('Phone', 'phone', p => fmtPhone(p.ph || p.ph2), 'Phone', 'Main phone from the most recent record that has one; 10-digit numbers read 555-555-5555.', { text: true });
   add('Mobile phone', 'mobile_phone', p => fmtPhone(p.mob), 'Phone', 'Mobile phone, when the export has one.', { text: true });
   add('Address line 1', 'address_line_1', p => A(p) ? A(p).a1 : '', 'Text', 'Street address from the most recent record that has one. City, state and ZIP come from that same record.');
@@ -2263,7 +2287,7 @@ function rpZips(E, n, split, names) {
 function rpNotes() {
   const camps = {}; DATA.recs.forEach(r => { (camps[r.lvl] = camps[r.lvl] || new Set()).add(r.camp); });
   const defs = DATA.levels.map(L => [`${L.code} · ${L.name}`, camps[L.code] ? `Records from ${Array.from(camps[L.code]).map(c => '“' + c + '”').join(', ')}.` : 'No records in this data yet.']);
-  defs.push(UI.mode === 'people' ? ['Counts', 'Unique people, matched on email address. Each person counts once per level, dated by their first record at that level.'] : ['Counts', 'Every row in the file, including repeat sends of the same person.']);
+  defs.push(UI.mode === 'people' ? ['Counts', 'Unique people, matched on Acxiom ID or email. Each person counts once per level, dated by their first record at that level.'] : ['Counts', 'Every row in the file, including repeat sends of the same person.']);
   defs.push(['Date basis', UI.basis === 'survey' ? 'Survey date: when the person submitted the form (SurveyDt).' : 'Record created: when the record landed in the feed (Creation_Timestamp).']);
   defs.push(['Location', 'The latest State and ZIP on file for each person. ZIP+4 codes are cut to 5 digits.']);
   const skip = /test account|toyota or agency|do not sell|profile details cover|answers or profile details|could not be read/i;
@@ -2540,7 +2564,7 @@ function renderSearch(q) {
   const r = document.getElementById('gresults'); if (!r) return;
   q = (q || '').trim().toLowerCase();
   if (q.length < 2) { r.innerHTML = ''; return; }
-  const P = DATA.people.filter(p => p.name.toLowerCase().includes(q) || p.em.includes(q)).slice(0, 8);
+  const P = DATA.people.filter(p => p.name.toLowerCase().includes(q) || p.ems.some(m => m.includes(q))).slice(0, 8);
   const zips = /^\d{2,5}$/.test(q) ? Array.from(new Set(DATA.people.filter(p => p.zip && p.zip.startsWith(q)).map(p => p.zip))).slice(0, 4) : [];
   r.innerHTML = `<div class="search-results" role="listbox">${zips.length ? '<div class="res-h">ZIP codes</div>' + zips.map(z => `<button type="button" data-action="zip" data-zip="${esc(z)}"><span class="code">${esc(z)}</span> <span class="muted">· ${fmt0(DATA.people.filter(p => p.zip === z).length)} people</span></button>`).join('') : ''}${P.length ? '<div class="res-h">People</div>' + P.map(p => `<button type="button" data-action="open-person" data-key="${esc(p.key)}">${esc(p.name || '(no name)')} <span class="muted">· ${esc(p.em)}</span> ${p.levels.map(c => lvChip(c)).join('')}</button>`).join('') : ''}${!P.length && !zips.length ? '<div class="res-h">No matches</div>' : `<button type="button" data-action="search-all" data-q="${esc(q)}">See all matches in People →</button>`}</div>`;
 }
