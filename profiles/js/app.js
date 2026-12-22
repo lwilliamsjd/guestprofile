@@ -2,22 +2,22 @@ import {
   signIn, signOut, getSession, onAuthChange, getCurrentProfile, setDisplayName, setJobTitle, changePassword,
   listApplicants, getApplicant, getApplicantPhoto, applicantInquiryTags, saveApplicantPhoto, removeApplicantPhoto, createApplicant, updateApplicant, trashApplicant,
   listTrash, restoreApplicant, deleteApplicantForever, subscribeApplicants,
-  listTeam, listChanges, addChange, updateChange, markExported, lastExportAt, logExport, listExports,
+  listTeam, listChanges, addChange, updateChange, markExported, lastExportAt, logExport, listExports, listLogins,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612212035";
+} from "./api.js?v=202612212040";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612212035";
-import { SUPABASE_URL } from "./config.js?v=202612212035";
-import { supabase } from "./supabase-client.js?v=202612212035";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612212035";
+} from "./outputs.js?v=202612212040";
+import { SUPABASE_URL } from "./config.js?v=202612212040";
+import { supabase } from "./supabase-client.js?v=202612212040";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612212040";
 
 const app = document.getElementById("app");
 
@@ -1822,7 +1822,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612212035"), import("./pipelinemap.js?v=202612212035")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612212040"), import("./pipelinemap.js?v=202612212040")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2123,7 +2123,7 @@ async function renderAnalytics(seq) {
     // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
     main.querySelector("#an-print").addEventListener("click", async () => {
       let AR, KIT;
-      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612212035"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612212040"), import("../../crm/js/reportkit.js?v=202612092056")]); }
       catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
       const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
       const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
@@ -2217,6 +2217,28 @@ function taChips(p, { me, noDash, prefix = "" }) {
   }).join("");
 }
 
+// "Chrome on Windows" from the browser's own description
+function deviceText(ua) {
+  const u = String(ua || "");
+  const os = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "Windows" : /Mac OS X|Macintosh/.test(u) ? "Mac" : /CrOS/.test(u) ? "Chromebook" : /Linux/.test(u) ? "Linux" : "";
+  const br = /Edg(e|A|iOS)?\//.test(u) ? "Edge" : /OPR\//.test(u) ? "Opera" : /Firefox|FxiOS/.test(u) ? "Firefox" : /Chrome|CriOS/.test(u) ? "Chrome" : /Safari/.test(u) ? "Safari" : "";
+  return [br, os].filter(Boolean).join(" on ") || (u ? "Other" : "");
+}
+async function paintLogins(box) {
+  let rows;
+  try { rows = await listLogins(); } catch (e) { box.className = ""; box.innerHTML = `<p class="muted">${/login_history|login_log|schema cache|does not exist/i.test(e.message || "") ? "Run the LOGIN HISTORY SQL in Supabase first." : "Couldn't load the login history."}</p>`; return; }
+  let all = false, who = "";
+  const names = [...new Set(rows.map((r) => r.user_name || r.user_email || ""))].filter(Boolean).sort();
+  const draw = () => {
+    const list = rows.filter((r) => !who || (r.user_name || r.user_email) === who), show = all ? list : list.slice(0, 15);
+    box.className = "";
+    if (!rows.length) { box.innerHTML = `<p class="muted">No logins yet.</p>`; return; }
+    box.innerHTML = `${names.length > 1 ? `<select id="log-who" class="log-who" aria-label="Person"><option value="">Everyone</option>${names.map((n) => `<option ${n === who ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}</select>` : ""}<div class="table-wrap"><table class="exp-log"><thead><tr><th>Signed in</th><th>Who</th><th>Last active</th><th>Status</th><th>Device</th><th>IP address</th></tr></thead><tbody>${show.map((r) => `<tr><td style="white-space:nowrap">${escapeHtml(fmtWhen(r.at))}</td><td title="${escapeHtml(r.user_email || "")}">${escapeHtml(r.user_name || r.user_email || "Deleted login")}</td><td style="white-space:nowrap">${r.last_active ? escapeHtml(fmtWhen(r.last_active)) : ""}</td><td>${r.ended_at ? `<span class="muted">Signed out</span>` : "Signed in"}</td><td>${escapeHtml(deviceText(r.user_agent))}</td><td class="muted">${escapeHtml(r.ip || "")}</td></tr>`).join("")}</tbody></table></div>${list.length > show.length ? `<button type="button" class="btn btn-sm" id="log-more" style="margin-top:10px">Show ${list.length - show.length} more</button>` : ""}<p class="muted log-note">Last active is accurate to about an hour. A login shows as signed in until the person signs out or next opens the site after 12 hours away.${rows.length >= 200 ? " Showing the latest 200." : ""}</p>`;
+    box.querySelector("#log-more")?.addEventListener("click", () => { all = true; draw(); });
+    box.querySelector("#log-who")?.addEventListener("change", (e) => { who = e.target.value; all = false; draw(); });
+  };
+  draw();
+}
 async function paintExports(box) {
   let rows;
   try { rows = await listExports(); } catch (e) { box.className = ""; box.innerHTML = `<p class="muted">${/export_log|schema cache|does not exist/i.test(e.message || "") ? "Run the EXPORT HISTORY SQL in Supabase first." : "Couldn't load the export history."}</p>`; return; }
@@ -2395,10 +2417,11 @@ async function renderAccount(seq) {
         <button class="btn btn-primary" id="acc-pw-save" style="margin-top:12px">Change password</button>
       </div>
       ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>Team and access</h2><span class="muted">Add logins and choose what each person can see</span></header><div id="team-access" class="loading">Loading…</div></div>` : ""}
+      ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>Login history</h2><span class="muted">Each sign in, from any of the three tools</span></header><div id="login-log" class="loading">Loading…</div></div>` : ""}
       ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>Export history</h2><span class="muted">Who downloaded, copied or opened a PDF of guest data, in all three tools</span></header><div id="export-log" class="loading">Loading…</div></div>` : ""}
       ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>${I.trash}Trash</h2><span class="muted">Restore a profile, or delete it forever</span></header><div id="trash-list" class="loading">Loading…</div></div>` : ""}
     </div>`;
-  if (currentProfile?.is_admin) { paintTeamAccess(main.querySelector("#team-access")); paintExports(main.querySelector("#export-log")); }
+  if (currentProfile?.is_admin) { paintTeamAccess(main.querySelector("#team-access")); paintLogins(main.querySelector("#login-log")); paintExports(main.querySelector("#export-log")); }
   main.querySelector("#acc-name-save").addEventListener("click", async () => {
     const v = main.querySelector("#acc-name").value.trim();
     const title = main.querySelector("#acc-title").value.trim();
@@ -3031,7 +3054,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212035");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212040");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3383,7 +3406,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212035");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212040");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3679,7 +3702,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212035");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212040");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3795,7 +3818,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612212035"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612212040"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3883,7 +3906,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612212035");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612212040");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

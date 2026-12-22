@@ -124,6 +124,7 @@ function rpc(name, a) {
     for (const [x, y] of [[m, o], [o, m]]) { if (!x.zip && y.zip) x.zip = y.zip; if (!x.phone && y.phone) x.phone = y.phone; if (!x.invite_sent_at && y.invite_sent_at) Object.assign(x, { invite_sent_at: y.invite_sent_at, invite_sent_by_name: y.invite_sent_by_name }); }
     save(d); return { data: { merged: true, main: m.id, email_filled: filled }, error: null };
   }
+  if (name === "login_history") return USERS[U].is_admin ? { data: d.login_log || [], error: null } : { data: null, error: { message: "Admins only" } };
   if (name === "log_export") { (d.export_log ||= []).push({ id: d.export_log.length + 1, at: new Date().toISOString(), user_id: U, user_name: USERS[U].full_name, user_email: USERS[U].email, tool: a.p_tool, what: a.p_what, row_count: a.p_rows, detail: a.p_detail }); save(d); return { data: null, error: null }; }
   if (name === "unmerge_inquiry") { const r = (d.inquiries || []).find((x) => x.id === a.p_id); if (r) Object.assign(r, { merged_into: null, merged_at: null, merged_by_name: null }); save(d); return { data: { unmerged: !!r }, error: null }; }
   // Pipeline GIH levels: seed d.pipeline_gih = [{ email, levels }] (the real one reads the Sales Dashboard buyer list)

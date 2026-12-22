@@ -1,5 +1,5 @@
-import { supabase } from "./supabase-client.js?v=202612212035";
-import { activeSession, markActive, clearLocalData, sendExport } from "../../crm/js/security.js?v=202612212035";
+import { supabase } from "./supabase-client.js?v=202612212040";
+import { activeSession, markActive, clearLocalData, sendExport } from "../../crm/js/security.js?v=202612212040";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -12,6 +12,12 @@ export async function signOut() {
 }
 export const getSession = () => activeSession(supabase);
 export const logExport = (what, rows, detail) => sendExport(supabase, "Guest Tracker", what, rows, detail);
+// Login history (admins only; LOGIN HISTORY SQL)
+export async function listLogins(limit = 200) {
+  const { data, error } = await supabase.rpc("login_history", { p_limit: limit });
+  if (error) throw error;
+  return data || [];
+}
 // Export history (admins only; EXPORT HISTORY SQL)
 export async function listExports(limit = 200) {
   const { data, error } = await supabase.from("export_log").select("*").order("at", { ascending: false }).limit(limit);

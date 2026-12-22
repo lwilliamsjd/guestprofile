@@ -2815,3 +2815,73 @@ end $$;
 revoke execute on function public.log_export(text, text, integer, text) from public, anon;
 grant execute on function public.log_export(text, text, integer, text) to authenticated;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- LOGIN HISTORY (Dec 2026, Rob)
+-- One row per sign in, written by the database itself when Supabase opens a session (trigger on
+-- auth.sessions), so the site can't skip or fake it. When a session closes, its last activity and end
+-- time are kept. Admins read it through login_history() (Guest Tracker, Account, Login history).
+-- A failure here never blocks a sign in. Failed password attempts are not included (Supabase only
+-- keeps those in its own logs).
+-- Safe to run more than once.
+-- ============================================================
+create table if not exists public.login_log (
+  session_id uuid primary key,
+  user_id uuid,
+  user_name text,
+  user_email text,
+  at timestamptz not null default now(),
+  last_active timestamptz,
+  ended_at timestamptz,
+  ip text,
+  user_agent text
+);
+create index if not exists login_log_at_idx on public.login_log (at desc);
+alter table public.login_log enable row level security;
+revoke all on public.login_log from public, anon, authenticated;
+
+create or replace function public.log_login() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    if tg_op = 'INSERT' then
+      insert into login_log (session_id, user_id, user_name, user_email, at, ip, user_agent)
+      select new.id, new.user_id, p.full_name, p.email, coalesce(new.created_at, now()), host(new.ip), left(new.user_agent, 400)
+        from (select 1) one left join profiles p on p.id = new.user_id
+      on conflict (session_id) do nothing;
+    else
+      update login_log set ended_at = now(), last_active = coalesce(old.refreshed_at at time zone 'utc', at) where session_id = old.id;
+    end if;
+  exception when others then raise warning 'login_log: %', sqlerrm;  -- never block a sign in or sign out
+  end;
+  return null;
+end $$;
+revoke execute on function public.log_login() from public, anon, authenticated;
+drop trigger if exists login_log_open on auth.sessions;
+create trigger login_log_open after insert on auth.sessions for each row execute function public.log_login();
+drop trigger if exists login_log_close on auth.sessions;
+create trigger login_log_close after delete on auth.sessions for each row execute function public.log_login();
+
+-- logins still on file when this was first run
+insert into public.login_log (session_id, user_id, user_name, user_email, at, ip, user_agent)
+select s.id, s.user_id, p.full_name, p.email, s.created_at, host(s.ip), left(s.user_agent, 400)
+  from auth.sessions s left join public.profiles p on p.id = s.user_id
+on conflict (session_id) do nothing;
+
+create or replace function public.login_history(p_limit integer default 200)
+returns table (at timestamptz, user_name text, user_email text, last_active timestamptz, ended_at timestamptz, ip text, user_agent text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not coalesce(public.is_admin(), false) then raise exception 'Admins only'; end if;
+  return query
+  select l.at, coalesce(p.full_name, l.user_name), coalesce(p.email, l.user_email),
+         case when l.ended_at is null then coalesce(s.refreshed_at at time zone 'utc', l.at) else l.last_active end,
+         l.ended_at, l.ip, l.user_agent
+    from login_log l
+    left join profiles p on p.id = l.user_id
+    left join auth.sessions s on s.id = l.session_id
+   order by l.at desc limit least(greatest(coalesce(p_limit, 200), 1), 1000);
+end $$;
+revoke execute on function public.login_history(integer) from public, anon;
+grant execute on function public.login_history(integer) to authenticated;
+notify pgrst, 'reload schema';
