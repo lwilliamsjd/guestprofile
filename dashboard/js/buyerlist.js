@@ -1809,12 +1809,16 @@ const csvGuard = s => /^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-][\d\s().
 const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) || csvGuard(s) ? '"' + s.replace(/"/g, '""').replace(/^([=+\-@\t\r])/, (m, c) => csvGuard(s) ? "'" + c : c) + '"' : s; };
 function downloadCSV(name, rows) {
   if (framed()) { UI.modal = { type: 'file', name, rows }; closeMenus(); renderModal(); return; }
-  download(name, csvBlob(rows));
+  download(name, csvBlob(rows), false, rows.length - 1);
 }
-function download(name, blob, quiet) {
+// Export history (admins see it in Guest Tracker, Account). The detail is the filters in use, never names.
+function recordExport(what, n, detail) { if (window.GRC && window.GRC.api.logExport) window.GRC.api.logExport(what, n, detail || scopeText().join(' · ')); }
+const pxScope = o => o.ds === 'rtb' && !o.filt ? 'Everyone at Level 3, no filters' : '';
+function download(name, blob, quiet, n, detail) {
   try {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; document.body.appendChild(a); a.click();
+    recordExport('File: ' + name, n, detail);
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60000);
     if (!quiet) toast(framed() ? `This preview window may block downloads. If nothing appears, open the dashboard in ${BROWSERS}.` : `Saved ${name} to your Downloads folder. ${IS_MAC ? 'Finder › Downloads shows it.' : 'Ctrl+J shows downloads.'}`);
   } catch (e) { toast(`Download blocked here. Open the dashboard in ${BROWSERS} to download.`); }
@@ -1935,7 +1939,7 @@ function zipModalHtml() {
 function zipDownload() {
   const W = zipCountsWorkbook();
   if (!W.parts) return;
-  download(W.name, new Blob(W.parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), true);
+  download(W.name, new Blob(W.parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), true, (W.data || []).length);
   UI.modal.status = 'downloaded'; renderModal();
 }
 function zipCopy() {
@@ -2061,7 +2065,8 @@ function specFile(S, fmt) {
   return { name: S.name + '.csv', blob: csvBlob([S.head].concat(S.data)) };
 }
 // copy as a table Excel understands (text columns keep leading zeros); calls done(true|false)
-function copyTable(head, data, textCols, done) {
+function copyTable(head, data, textCols, done0, detail) {
+  const done = good => { if (good) recordExport('Copy: table for Excel', data.length, detail); done0(good); };
   const tc = new Set(textCols || []), flat = v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
   const html = `<table><thead><tr>${head.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${data.map(r => `<tr>${r.map((v, i) => tc.has(i) ? `<td style="mso-number-format:'\\@'">${esc(v)}</td>` : `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   const tsv = [head].concat(data).map(r => r.map(flat).join('\t')).join('\r\n');
@@ -2122,12 +2127,12 @@ function pxModalHtml() {
 function pxDownload() {
   const o = pxOpt(), S = exportSpec(); if (!S.data.length) return;
   const F = specFile(S, o.ds === 'rtb' ? o.fmt : o.fmt === 'json' ? 'csv' : o.fmt);
-  download(F.name, F.blob, true);
+  download(F.name, F.blob, true, S.data.length, pxScope(o));
   UI.modal.status = 'downloaded'; renderModal();
 }
 function pxCopy() {
   const S = exportSpec(); if (!S.data.length) return;
-  copyTable(S.head, S.data, S.textCols, good => { if (UI.modal && UI.modal.type === 'px') { UI.modal.status = good ? 'copied' : 'copy-failed'; renderModal(); } });
+  copyTable(S.head, S.data, S.textCols, good => { if (UI.modal && UI.modal.type === 'px') { UI.modal.status = good ? 'copied' : 'copy-failed'; renderModal(); } }, pxScope(pxOpt()));
 }
 // the other CSV buttons: straight to Downloads in a normal browser window; inside a preview window, offer Copy for Excel as well
 function fileModalHtml() {
@@ -2388,6 +2393,7 @@ function printReport() {
     if (!REPORT.preview) { const r = document.getElementById('printroot'); if (r) r.innerHTML = ''; }
   };
   window.addEventListener('afterprint', done);
+  recordExport('PDF: ' + (UI.pdf.title || 'Buyer List Report'), null);
   toast('In the print window, choose Save as PDF or pick a printer.');
   setTimeout(() => {
     try { window.print(); }
@@ -2507,7 +2513,7 @@ const ACTIONS = {
   'px-grp': el => { const o = pxOpt(), k = el.dataset.k; o.grp[k] = !o.grp[k]; UI.modal.status = ''; renderModal(); },
   'px-download': () => pxDownload(),
   'px-copy': () => pxCopy(),
-  'file-download': () => { const M = UI.modal; if (!M || M.type !== 'file') return; download(M.name, csvBlob(M.rows), true); M.status = 'downloaded'; renderModal(); },
+  'file-download': () => { const M = UI.modal; if (!M || M.type !== 'file') return; download(M.name, csvBlob(M.rows), true, M.rows.length - 1); M.status = 'downloaded'; renderModal(); },
   'file-copy': () => { const M = UI.modal; if (!M || M.type !== 'file') return; copyTable(M.rows[0] || [], M.rows.slice(1), [], good => { if (UI.modal === M) { M.status = good ? 'copied' : 'copy-failed'; renderModal(); } }); },
   'export-trend': exportTrend,
   'export-states': () => exportGeo('state'),

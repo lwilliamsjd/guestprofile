@@ -2,6 +2,7 @@ import {
   signIn,
   signOut,
   getSession,
+  logExport,
   getCurrentProfile,
   listTeam,
   setDisplayName,
@@ -57,12 +58,12 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612212017";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612212017";
-import { exportToExcel } from "./export.js?v=202612212017";
-import { wireImport } from "./import-export.js?v=202612212017";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612212017";
-import { supabase } from "./supabase-client.js?v=202612212017";
+} from "./api.js?v=202612212035";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612212035";
+import { exportToExcel } from "./export.js?v=202612212035";
+import { wireImport } from "./import-export.js?v=202612212035";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612212035";
+import { supabase } from "./supabase-client.js?v=202612212035";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1645,7 +1646,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612212017");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612212035");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1659,6 +1660,7 @@ async function renderAnalyticsPage(route, seq) {
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60000);
+      logExport("PDF: guest map report");
     } catch (err) { win.close(); toast("Map report failed: " + err.message, "error"); }
   });
   document.getElementById("gc-legacy-btn")?.addEventListener("click", async () => {
@@ -1666,14 +1668,15 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612212017");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612212035");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60000);
+      logExport("PDF: guest map report (old)");
     } catch (err) { win.close(); toast("Legacy map failed: " + err.message, "error"); }
   });
-  document.getElementById("ana-print-btn").addEventListener("click", () => { anaState.drill = null; document.getElementById("drawer-root")?.replaceChildren(); window.print(); });
+  document.getElementById("ana-print-btn").addEventListener("click", () => { anaState.drill = null; document.getElementById("drawer-root")?.replaceChildren(); logExport("PDF: CRM Analytics"); window.print(); });
   saveState("ana", { ...anaState, drill: null });
   document.getElementById("ana-export-btn").addEventListener("click", async (e) => {
     const btn = e.currentTarget; btn.disabled = true;
@@ -2039,6 +2042,7 @@ function downloadCsv(name, rows) {
   a.href = "data:text/csv;charset=utf-8," + encodeURIComponent("\uFEFF" + csv);
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
+  logExport("CSV: Analytics detail", rows.length);
 }
 
 function insightDetailHtml(name, rows, isUncategorized) {
@@ -3792,7 +3796,7 @@ function wireGuestsTab(meister, guests = [], apps = [], allNames = []) {
 
   document.querySelectorAll(".g-pdf-dl").forEach((b) => b.addEventListener("click", async () => {
     const g = guests.find((x) => x.id === b.dataset.id);
-    try { const a = document.createElement("a"); a.href = await guestPdfUrl(g, true); a.download = g.pdf_name || "profile.pdf"; document.body.appendChild(a); a.click(); a.remove(); }
+    try { const a = document.createElement("a"); a.href = await guestPdfUrl(g, true); a.download = g.pdf_name || "profile.pdf"; document.body.appendChild(a); a.click(); a.remove(); logExport("File: guest profile PDF", 1); }
     catch (err) { toast("Couldn't download: " + err.message, "error"); }
   }));
 

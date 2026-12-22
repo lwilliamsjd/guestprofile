@@ -1,4 +1,4 @@
-import { fetchAllForExport, listMeisterRollups, markExported } from "./api.js?v=202612212017";
+import { fetchAllForExport, listMeisterRollups, markExported, logExport } from "./api.js?v=202612212035";
 
 // Dates are written as real Excel date cells (not text) so they sort and
 // filter properly in Excel.
@@ -136,6 +136,7 @@ export async function exportToExcel(userId) {
   const stamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `GR-GT-CRM-Export-${stamp}.xlsx`, { cellDates: true });
   markExported().catch(() => {});
+  logExport("Excel: full CRM export", meisters.length + interactions.length + guests.length + followUps.length + comments.length, `${meisters.length} Meisters, ${guests.length} guests, ${interactions.length} conversations`);
 }
 
 function addSheet(XLSX, wb, name, rows, dateFormats) {

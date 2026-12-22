@@ -1,15 +1,22 @@
-import { supabase } from "./supabase-client.js?v=202612212017";
+import { supabase } from "./supabase-client.js?v=202612212035";
+import { activeSession, markActive, clearLocalData, sendExport } from "../../crm/js/security.js?v=202612212035";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
+  markActive(); // before signing in, so the new login does not count as idle
   return supabase.auth.signInWithPassword({ email, password });
 }
 export async function signOut() {
+  clearLocalData();
   return supabase.auth.signOut();
 }
-export async function getSession() {
-  const { data } = await supabase.auth.getSession();
-  return data.session;
+export const getSession = () => activeSession(supabase);
+export const logExport = (what, rows, detail) => sendExport(supabase, "Guest Tracker", what, rows, detail);
+// Export history (admins only; EXPORT HISTORY SQL)
+export async function listExports(limit = 200) {
+  const { data, error } = await supabase.from("export_log").select("*").order("at", { ascending: false }).limit(limit);
+  if (error) throw error;
+  return data || [];
 }
 export function onAuthChange(cb) {
   return supabase.auth.onAuthStateChange((_event, session) => cb(session));

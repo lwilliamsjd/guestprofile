@@ -2749,3 +2749,69 @@ drop policy if exists dash_write on dashboard_records;
 create policy dash_read on dashboard_records for select using ((select public.has_dashboard_access()));
 create policy dash_write on dashboard_records for all using ((select public.is_admin())) with check ((select public.is_admin()));
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- LOCK FUNCTIONS TO SIGNED IN USERS (Dec 2026, Rob)
+-- Postgres lets everyone (PUBLIC) run a new function unless told otherwise, so 49 functions could be
+-- called without signing in, even where "revoke ... from anon" had been run. This removes PUBLIC and
+-- anon from every function in the public schema. Signed in users keep what they had. Only keepalive()
+-- (the daily ping) stays open. Four helpers that only other functions call are closed to everyone.
+-- New functions start closed to PUBLIC and anon.
+-- Safe to run more than once.
+-- ============================================================
+do $$
+declare r record; keep boolean;
+begin
+  for r in select p.oid, p.proname, p.oid::regprocedure as sig from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    keep := has_function_privilege('authenticated', r.oid, 'execute')
+            and r.proname not in ('auto_move_inquiries', 'link_same_email', 'reopen_guest_inquiries', 'sync_merged_pair');
+    execute format('revoke execute on function %s from public, anon, authenticated', r.sig);
+    if keep then execute format('grant execute on function %s to authenticated', r.sig); end if;
+  end loop;
+end $$;
+grant execute on function public.keepalive() to anon;
+alter default privileges for role postgres revoke execute on functions from public;
+alter default privileges for role postgres in schema public revoke execute on functions from anon;
+notify pgrst, 'reload schema';
+
+-- ============================================================
+-- EXPORT HISTORY (Dec 2026, Rob)
+-- One row each time someone downloads, copies or opens a PDF of guest data: who, when, which tool,
+-- what, and how many rows. Written only through log_export(), which fills in the person itself.
+-- Admins can read it (Guest Tracker, Account, Export history). No one can edit or delete it from the
+-- site. It never holds guest names.
+-- Safe to run more than once.
+-- ============================================================
+create table if not exists public.export_log (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  user_id uuid,
+  user_name text,
+  user_email text,
+  tool text not null,
+  what text not null,
+  row_count integer,
+  detail text
+);
+create index if not exists export_log_at_idx on public.export_log (at desc);
+alter table public.export_log enable row level security;
+revoke all on public.export_log from public, anon, authenticated;
+grant select on public.export_log to authenticated;
+drop policy if exists export_log_admin_read on public.export_log;
+create policy export_log_admin_read on public.export_log for select to authenticated using ((select public.is_admin()));
+
+create or replace function public.log_export(p_tool text, p_what text, p_rows integer default null, p_detail text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  insert into export_log (user_id, user_name, user_email, tool, what, row_count, detail)
+  select auth.uid(), p.full_name, p.email, left(coalesce(nullif(trim(p_tool), ''), '?'), 40), left(coalesce(nullif(trim(p_what), ''), '?'), 120),
+         p_rows, left(nullif(trim(p_detail), ''), 300)
+    from (select 1) one left join profiles p on p.id = auth.uid();
+end $$;
+revoke execute on function public.log_export(text, text, integer, text) from public, anon;
+grant execute on function public.log_export(text, text, integer, text) to authenticated;
+notify pgrst, 'reload schema';

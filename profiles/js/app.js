@@ -2,22 +2,22 @@ import {
   signIn, signOut, getSession, onAuthChange, getCurrentProfile, setDisplayName, setJobTitle, changePassword,
   listApplicants, getApplicant, getApplicantPhoto, applicantInquiryTags, saveApplicantPhoto, removeApplicantPhoto, createApplicant, updateApplicant, trashApplicant,
   listTrash, restoreApplicant, deleteApplicantForever, subscribeApplicants,
-  listTeam, listChanges, addChange, updateChange, markExported, lastExportAt,
+  listTeam, listChanges, addChange, updateChange, markExported, lastExportAt, logExport, listExports,
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
   applicantGuestLinks, pipelineGihLevels,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612212017";
+} from "./api.js?v=202612212035";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612212017";
-import { SUPABASE_URL } from "./config.js?v=202612212017";
-import { supabase } from "./supabase-client.js?v=202612212017";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612212017";
+} from "./outputs.js?v=202612212035";
+import { SUPABASE_URL } from "./config.js?v=202612212035";
+import { supabase } from "./supabase-client.js?v=202612212035";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612212035";
 
 const app = document.getElementById("app");
 
@@ -633,7 +633,7 @@ function exportExcel(rows) {
   const wb = XLSX.utils.book_new();
   appendApplicantSheets(wb, rows);
   XLSX.writeFile(wb, `GR GT Applicants ${todayISO()}.xlsx`, { cellDates: true });
-  markExported();
+  markExported(); logExport("Excel: Applicants", rows.length);
 }
 
 function appendApplicantSheets(wb, rows) {
@@ -1656,6 +1656,7 @@ async function renderOutputs(route, seq) {
   main.querySelector("#copy-btn").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(ta.value); }
     catch { ta.select(); document.execCommand("copy"); }
+    logExport("Copy: applicant text summary", 1);
     toast("Summary copied");
   });
 
@@ -1761,6 +1762,7 @@ async function renderOutputs(route, seq) {
   main.querySelector("#pdf-print").addEventListener("click", () => {
     const t = document.title;
     document.title = frame.contentDocument.title;
+    logExport("PDF: Buyer Profile", 1);
     frame.contentWindow.focus();
     frame.contentWindow.print();
     setTimeout(() => (document.title = t), 1000);
@@ -1820,7 +1822,7 @@ async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
   let all, inqs = null, PM = null;
   try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612212017"), import("./pipelinemap.js?v=202612212017")]); PM = { ...p, ...m }; } catch { PM = null; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612212035"), import("./pipelinemap.js?v=202612212035")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
@@ -2121,7 +2123,7 @@ async function renderAnalytics(seq) {
     // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
     main.querySelector("#an-print").addEventListener("click", async () => {
       let AR, KIT;
-      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612212017"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612212035"), import("../../crm/js/reportkit.js?v=202612092056")]); }
       catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
       const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
       const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
@@ -2146,6 +2148,7 @@ async function renderAnalytics(seq) {
       const saved = store.get("gtap-analytics-pdf") || {};
       const opts = { orient: "landscape", who: true, driving: true, decisions: true, inquiries: true, ...saved, map: analyticsState.pm?.m || "all", by: currentProfile?.full_name || "" };
       const mapChoices = [...PM.MAP_STAGES.map((s) => [s.key, s.label]), ["approved", PM.MAP_APPROVED.label]];
+      logExport("PDF: Applicant Analytics", null, "Counts only");
       KIT.openReport({
         opts,
         label: () => "Applicant Analytics",
@@ -2168,7 +2171,7 @@ async function renderAnalytics(seq) {
       XLSX.utils.book_append_sheet(wb, ws, "Summary");
       appendApplicantSheets(wb, rows);
       XLSX.writeFile(wb, `GR GT Applicant Analytics ${todayISO()}.xlsx`, { cellDates: true });
-      markExported();
+      markExported(); logExport("Excel: Applicant Analytics", rows.length);
     });
     main.querySelectorAll("[data-pm-m]").forEach((b) => b.addEventListener("click", () => { analyticsState.pm = { ...analyticsState.pm, m: b.dataset.pmM }; draw(); }));
     main.querySelectorAll("[data-pm-st]").forEach((el) => el.addEventListener("click", () => { const st = el.dataset.pmSt; analyticsState.pm = { ...analyticsState.pm, sel: st && analyticsState.pm.sel !== st ? st : "" }; draw(); }));
@@ -2212,6 +2215,19 @@ function taChips(p, { me, noDash, prefix = "" }) {
     const why = me ? "You can't change your own access" : k === "profiles" ? "Everyone has Guest Tracker" : k === "dash" && noDash ? "Run the Sales Dashboard SQL in Supabase first" : admin && k !== "admin" ? "Admins have every tool" : hint;
     return `<label class="ta-tool ${on[k] ? "on" : ""} ${locked ? "locked" : ""} ta-${k}" title="${escapeHtml(why)}"><input type="checkbox" data-k="${k}" ${prefix ? `id="${prefix}-${k}"` : `data-uid="${p.id}"`} ${on[k] ? "checked" : ""} ${locked ? "disabled" : ""}><span class="ta-box">${I.check}</span>${label}</label>`;
   }).join("");
+}
+
+async function paintExports(box) {
+  let rows;
+  try { rows = await listExports(); } catch (e) { box.className = ""; box.innerHTML = `<p class="muted">${/export_log|schema cache|does not exist/i.test(e.message || "") ? "Run the EXPORT HISTORY SQL in Supabase first." : "Couldn't load the export history."}</p>`; return; }
+  let all = false;
+  const draw = () => {
+    box.className = "";
+    if (!rows.length) { box.innerHTML = `<p class="muted">No exports yet. Tracking began Dec 21, 2026.</p>`; return; }
+    box.innerHTML = `<div class="table-wrap"><table class="exp-log"><thead><tr><th>When</th><th>Who</th><th>Tool</th><th>What</th><th>Rows</th><th>Details</th></tr></thead><tbody>${(all ? rows : rows.slice(0, 15)).map((r) => `<tr><td style="white-space:nowrap">${escapeHtml(fmtWhen(r.at))}</td><td>${escapeHtml(r.user_name || r.user_email || "")}</td><td>${escapeHtml(r.tool)}</td><td>${escapeHtml(r.what)}</td><td>${r.row_count == null ? "" : Number(r.row_count).toLocaleString()}</td><td class="muted">${escapeHtml(r.detail || "")}</td></tr>`).join("")}</tbody></table></div>${!all && rows.length > 15 ? `<button type="button" class="btn btn-sm" id="exp-more" style="margin-top:10px">Show ${rows.length - 15} more</button>` : rows.length >= 200 && all ? `<p class="muted" style="margin-top:10px">Showing the latest 200.</p>` : ""}`;
+    box.querySelector("#exp-more")?.addEventListener("click", () => { all = true; draw(); });
+  };
+  draw();
 }
 
 async function paintTeamAccess(box) {
@@ -2379,9 +2395,10 @@ async function renderAccount(seq) {
         <button class="btn btn-primary" id="acc-pw-save" style="margin-top:12px">Change password</button>
       </div>
       ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>Team and access</h2><span class="muted">Add logins and choose what each person can see</span></header><div id="team-access" class="loading">Loading…</div></div>` : ""}
+      ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>Export history</h2><span class="muted">Who downloaded, copied or opened a PDF of guest data, in all three tools</span></header><div id="export-log" class="loading">Loading…</div></div>` : ""}
       ${currentProfile?.is_admin ? `<div class="form-section" style="grid-column:1/-1"><header><h2>${I.trash}Trash</h2><span class="muted">Restore a profile, or delete it forever</span></header><div id="trash-list" class="loading">Loading…</div></div>` : ""}
     </div>`;
-  if (currentProfile?.is_admin) paintTeamAccess(main.querySelector("#team-access"));
+  if (currentProfile?.is_admin) { paintTeamAccess(main.querySelector("#team-access")); paintExports(main.querySelector("#export-log")); }
   main.querySelector("#acc-name-save").addEventListener("click", async () => {
     const v = main.querySelector("#acc-name").value.trim();
     const title = main.querySelector("#acc-title").value.trim();
@@ -2734,6 +2751,7 @@ function exportInquiries(rows, notes = [], title = "Inquiries", linkMap = new Ma
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Inquiries");
   XLSX.writeFile(wb, `GR GT ${title} ${todayISO()}.xlsx`);
+  logExport(`Excel: ${title}`, data.length);
 }
 
 const FILE_ACCEPT = ".pdf,.eml,.msg,.txt,.doc,.docx,.xls,.xlsx,.csv,image/*,application/pdf";
@@ -3013,7 +3031,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212017");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212035");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3091,7 +3109,7 @@ async function renderInquiryForm(route, seq) {
     box.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", async () => { try {
       const f = byId(b.dataset.dl), link = document.createElement("a");
       link.href = await inquiryFileUrl(f, true); link.download = f.file_name; link.rel = "noopener";
-      document.body.appendChild(link); link.click(); link.remove();
+      document.body.appendChild(link); link.click(); link.remove(); logExport("File: attachment on an inquiry", 1);
     } catch (err) { alert("Couldn't download: " + err.message); } }));
     box.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", async () => { const w = window.open("", "_blank"); try { w.location.href = await inquiryFileUrl(byId(b.dataset.open), false); } catch (err) { w?.close(); alert("Couldn't open: " + err.message); } }));
     box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", async () => {
@@ -3365,7 +3383,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212017");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212035");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3661,7 +3679,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212017");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612212035");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3721,6 +3739,7 @@ async function renderL3Import(seq, pending = false) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), "Import report");
     XLSX.writeFile(wb, `Level 3 import report ${todayISO()}.xlsx`);
+    logExport("Excel: Level 3 import report", data.length);
   }
 }
 
@@ -3776,7 +3795,7 @@ async function renderPipeline(seq) {
   let PL, mod, gihMissing = false, gihError = "";
   async function load() {
     const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612212017"),
+      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612212035"),
     ]);
     mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
   }
@@ -3852,6 +3871,7 @@ async function renderPipeline(seq) {
         const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
         win.location.href = url;
         setTimeout(() => URL.revokeObjectURL(url), 60000);
+        logExport("PDF: Guest Pipeline", P.all.length, on.join(" + "));
       } catch (err) { win.close(); alert("The PDF failed: " + err.message); }
     });
   }
@@ -3863,10 +3883,11 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612212017");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612212035");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    logExport("PDF: inquiry map report", (inqs || []).length);
   } catch (err) { win.close(); alert("Map report failed: " + err.message); }
 }

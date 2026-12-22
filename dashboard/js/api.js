@@ -1,15 +1,14 @@
 // Every Sales Dashboard database call. Reads only its own tables (dashboard_*) and the
 // signed in user's own login row; it shares no guest data with the CRM or Guest Tracker, except the
 // Level 3 hand off list (level3_handoffs) that Guest Tracker → Level 3 Data reads.
-import { supabase } from "./supabase-client.js?v=202612212017";
+import { supabase } from "./supabase-client.js?v=202612212035";
+import { activeSession, markActive, sendExport } from "../../crm/js/security.js?v=202612212035";
 export { supabase };
 
-export const signIn = (email, password) => supabase.auth.signInWithPassword({ email, password });
+export const signIn = (email, password) => (markActive(), supabase.auth.signInWithPassword({ email, password }));
 export const signOut = () => { clearCache(); return supabase.auth.signOut(); };
-export async function getSession() {
-  const { data } = await supabase.auth.getSession();
-  return data.session;
-}
+export const getSession = () => activeSession(supabase);
+export const logExport = (what, rows, detail) => sendExport(supabase, "Sales Dashboard", what, rows, detail);
 export function onAuthChange(cb) {
   const { data } = supabase.auth.onAuthStateChange((event, session) => cb(event, session));
   return () => data.subscription.unsubscribe();

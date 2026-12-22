@@ -20,10 +20,10 @@ function locate(q) {
 
 export function buildInquiryMapReport(inquiries, opts = {}) {
   const libs = {
-    d3array: "https://cdn.jsdelivr.net/npm/d3-array@3/dist/d3-array.min.js",
-    d3geo: "https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js",
-    topojson: "https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js",
-    atlas: "https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json",
+    d3array: "https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js",
+    d3geo: "https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js",
+    topojson: "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js",
+    atlas: "https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-albers-10m.json",
     ...(opts.libs || {}),
   };
   const vipOnly = !!opts.vipOnly;
@@ -335,6 +335,6 @@ h3 { font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform:
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${reportTitle}</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>${css}</style>
-<script src="${libs.d3array}"></script><script src="${libs.d3geo}"></script><script src="${libs.topojson}"></script>
+<script src="${libs.d3array}" integrity="sha384-VpKMdU+TlpggHFip46tJ/xkFUs8NFBwLqUMo3+3uiu411lU6eUQYsHVU+JFpA5ja" crossorigin="anonymous"></script><script src="${libs.d3geo}" integrity="sha384-VNiKRUXp0MmglFfqDwkfuk+Y78C3WTJShdKSaFwOacLR3UmamxHIJLBTD3BadIXD" crossorigin="anonymous"></script><script src="${libs.topojson}" integrity="sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67" crossorigin="anonymous"></script>
 </head><body><div class="tb"><span>${reportTitle}${vipOnly ? " · VIP only" : ""} · 2 pages, landscape</span><button id="pdf-btn" disabled>Loading map…</button></div>${page1}${mixed && !vipOnly ? page2split : page2}<script>${script}</script></body></html>`;
 }

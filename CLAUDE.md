@@ -42,6 +42,7 @@ crm/index.html, css/, js/
   js/api.js                  every CRM database call
   js/sitesearch.js           Sitewide search (Search button / Ctrl+K in all three tools): names across
                              every tool the person can open; Guest Tracker and Sales Dashboard import it
+  js/security.js             Idle sign out and export history, used by all three tools
   js/reportkit.js            Shared look for client PDF reports (header band + GR GT logo, cards, charts, footer,
                              report window with toolbar); used by Guest Tracker Analytics and the Sales Dashboard
   js/guestmap.js             CRM guest map / 2 page PDF report (guestmap-legacy.js = the old heat map, kept)
@@ -80,6 +81,10 @@ Main tables: `profiles` (logins: full_name, is_admin, crm_access, concierge), `m
 **Security:**
 * RLS is on for every table. CRM tables also carry a restrictive policy `crm_access_only` using `public.has_crm_access()`, so Guest Tracker only users get nothing from them even if the front end asks.
 * Cross tool lookups are `security definer` functions that check `auth.uid()` / `has_crm_access()` and null out Meister details for clients (`meister_guest_matches`, `inquiry_guest_links`, ...). Revoke execute from `anon` on new functions.
+* **Functions are closed to signed out visitors** (Rob, Dec 2026; LOCK FUNCTIONS TO SIGNED IN USERS SQL): `revoke ... from anon` alone did nothing because Postgres also grants new functions to PUBLIC. Always `revoke execute ... from public, anon` and `grant execute ... to authenticated`. Only `keepalive()` is open. `auto_move_inquiries`, `link_same_email`, `reopen_guest_inquiries` and `sync_merged_pair` are internal: only other functions call them.
+* **Idle sign out** (Rob, Dec 2026; `crm/js/security.js`): a login ends after 12 hours (`IDLE_HOURS`) with no activity in any tool on that computer. It runs in the browser, through `getSession()` in each `api.js`; use that, not `supabase.auth.getSession()`.
+* **Export history** (Rob, Dec 2026; EXPORT HISTORY SQL): every download, table copy and PDF calls `logExport(what, rows, detail)` (each tool's `api.js`), saved in `export_log`; admins read it in Guest Tracker, Account. Add the call to any new export. Never put guest names in it.
+* **Outside code is pinned**: exact versions of supabase-js, the Excel reader (SheetJS, from cdn.sheetjs.com, newer than what npm and cdnjs have) and d3, with `integrity` hashes on script tags. Never use a floating version like `@2`. Test before changing one.
 * The Supabase **service role key** lives only in the Edge Function's environment and in the `grc-backups` repo secret. Never put it in this repo, the front end, or a chat.
 
 **Edge Function `admin-users`:** source in `supabase/functions/admin-users/index.ts`. Deploying is manual: Supabase → Edge Functions → admin-users → Code → paste the file → Deploy.

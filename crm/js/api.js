@@ -1,18 +1,19 @@
-import { supabase } from "./supabase-client.js?v=202612212017";
+import { supabase } from "./supabase-client.js?v=202612212035";
+import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612212035";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
+  markActive(); // before signing in, so the new login does not count as idle
   return supabase.auth.signInWithPassword({ email, password });
 }
 
 export async function signOut() {
+  clearLocalData();
   return supabase.auth.signOut();
 }
 
-export async function getSession() {
-  const { data } = await supabase.auth.getSession();
-  return data.session;
-}
+export const getSession = () => activeSession(supabase);
+export const logExport = (what, rows, detail) => sendExport(supabase, "Concierge CRM", what, rows, detail);
 
 export async function getCurrentProfile() {
   const session = await getSession();

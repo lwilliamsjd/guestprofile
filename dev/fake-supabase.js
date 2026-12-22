@@ -124,6 +124,7 @@ function rpc(name, a) {
     for (const [x, y] of [[m, o], [o, m]]) { if (!x.zip && y.zip) x.zip = y.zip; if (!x.phone && y.phone) x.phone = y.phone; if (!x.invite_sent_at && y.invite_sent_at) Object.assign(x, { invite_sent_at: y.invite_sent_at, invite_sent_by_name: y.invite_sent_by_name }); }
     save(d); return { data: { merged: true, main: m.id, email_filled: filled }, error: null };
   }
+  if (name === "log_export") { (d.export_log ||= []).push({ id: d.export_log.length + 1, at: new Date().toISOString(), user_id: U, user_name: USERS[U].full_name, user_email: USERS[U].email, tool: a.p_tool, what: a.p_what, row_count: a.p_rows, detail: a.p_detail }); save(d); return { data: null, error: null }; }
   if (name === "unmerge_inquiry") { const r = (d.inquiries || []).find((x) => x.id === a.p_id); if (r) Object.assign(r, { merged_into: null, merged_at: null, merged_by_name: null }); save(d); return { data: { unmerged: !!r }, error: null }; }
   // Pipeline GIH levels: seed d.pipeline_gih = [{ email, levels }] (the real one reads the Sales Dashboard buyer list)
   // participating dealers (Concierge CRM Meisters with a dealership and ZIP)
@@ -164,7 +165,9 @@ function rpc(name, a) {
   }
   return { data: null, error: null };
 }
-const session = { user: { id: U, email: USERS[U].email }, access_token: "x" };
+let session = { user: { id: U, email: USERS[U].email }, access_token: "x" };
+// the idle sign out (crm/js/security.js) needs a last activity time; tests can set an old one
+if (!localStorage.getItem("grc-last-active")) localStorage.setItem("grc-last-active", String(Date.now()));
 export const supabase = {
   from: (t) => new Q(t),
   rpc: async (n, a) => rpc(n, a),
@@ -172,8 +175,8 @@ export const supabase = {
   auth: {
     getSession: async () => ({ data: { session }, error: null }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-    signInWithPassword: async () => ({ data: { session }, error: null }),
-    signOut: async () => ({ error: null }),
+    signInWithPassword: async () => { session = { user: { id: U, email: USERS[U].email }, access_token: "x" }; return { data: { session }, error: null }; },
+    signOut: async () => { session = null; return { error: null }; },
     updateUser: async () => ({ error: null }),
   },
   channel: () => { const c = { on: () => c, subscribe: (cb) => { if (typeof cb === "function") setTimeout(() => cb("SUBSCRIBED"), 0); return c; }, track: async () => {}, presenceState: () => ({}) }; return c; },
