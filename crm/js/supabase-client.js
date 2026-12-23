@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612231900";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612231903";
 // Pinned on purpose: a new release only goes live when someone changes this line and tests it.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm";
 

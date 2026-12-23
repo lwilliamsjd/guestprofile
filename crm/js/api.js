@@ -1,5 +1,5 @@
-import { supabase } from "./supabase-client.js?v=202612231900";
-import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612231900";
+import { supabase } from "./supabase-client.js?v=202612231903";
+import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612231903";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
@@ -87,22 +87,53 @@ export async function listTeam() {
 }
 
 // ---------- analytics (everything the dashboard needs) ----------
+// Guest Tracker invites that aren't on any Meister's Activity, shaped like conversations so Analytics counts
+// them. One per person: entries sharing an email or merged by hand are one invite (the earliest), and anyone
+// whose Meister guest already has the invite logged is skipped. Nothing is written to the CRM.
+function trackerInvites(rows, guests, ints) {
+  const logged = new Set(ints.filter((i) => i.kind === "guest_invite").map((i) => i.guest_id));
+  const seen = new Set();
+  const email = (x) => (x.email || "").trim().toLowerCase();
+  for (const g of guests) if (logged.has(g.id)) { if (g.inquiry_id) seen.add(g.inquiry_id); if (email(g)) seen.add(email(g)); }
+  const keysOf = (r) => [r.id, r.merged_into, email(r)].filter(Boolean);
+  // group entries that are the same person
+  const groups = [];
+  for (const r of rows) {
+    const keys = new Set(keysOf(r)), items = [r];
+    for (let n = groups.length - 1; n >= 0; n--) if ([...groups[n].keys].some((k) => keys.has(k))) {
+      const [g] = groups.splice(n, 1);
+      g.keys.forEach((k) => keys.add(k)); items.push(...g.items);
+    }
+    groups.push({ keys, items });
+  }
+  return groups.filter((g) => ![...g.keys].some((k) => seen.has(k))).map(({ items }) => {
+    const r = items.reduce((a, b) => (b.invite_sent_at < a.invite_sent_at || (b.invite_sent_at === a.invite_sent_at && a.source === "website") ? b : a));
+    return {
+      id: `invite-${r.id}`, inquiry_id: r.id, inquiry_source: r.source || "direct", kind: "guest_invite", meister_id: null, meisters: null, category_id: null,
+      method: "Email", direction: "Outbound", note: `Invite email sent to guest ${r.name} to schedule a time.`,
+      occurred_at: r.invite_sent_at, created_by: null, created_by_name: r.invite_sent_by_name, guest_id: null, guest_name: r.name,
+    };
+  }).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+}
+
 export async function fetchAnalyticsData() {
   const live = (q) => q.is("meisters.deleted_at", null);
-  const [ints, meisters, guests, fus, team, cats, hist] = await Promise.all([
-    live(supabase
+  const [ints, meisters, guests, fus, team, cats, hist, invites] = await Promise.all([
+    pageAll(() => live(supabase
       .from("interactions")
-      .select("id, meister_id, method, direction, note, category_id, occurred_at, created_by, created_by_name, meisters!inner(name, concierge, dealership, status, deleted_at)"))
-      .order("occurred_at", { ascending: false }),
+      .select("id, meister_id, method, direction, note, category_id, occurred_at, created_by, created_by_name, guest_id, guest_name, kind, meisters!inner(name, concierge, dealership, status, deleted_at)"))
+      .order("occurred_at", { ascending: false }).order("id")),
     supabase.from("meisters").select("*").is("deleted_at", null).order("name"),
     live(supabase.from("guests").select("*, meisters!inner(name, concierge, deleted_at)")).order("purchase_date", { ascending: false, nullsFirst: false }),
     live(supabase.from("follow_ups").select("*, meisters!inner(name, concierge, deleted_at)")).is("done_at", null).order("due_at", { ascending: true }),
     supabase.from("profiles").select("id, full_name, concierge"),
     supabase.from("question_categories").select("*").order("sort_order"),
     live(supabase.from("status_history").select("*, meisters!inner(name, concierge, dealership, deleted_at)")).order("changed_at", { ascending: false }),
+    // "Invite Email Sent" ticked in Guest Tracker (Referrals, Inquiries, Level 3 Data)
+    pageAll(() => supabase.from("inquiries").select("id, name, email, source, merged_into, invite_sent_at, invite_sent_by_name").not("invite_sent_at", "is", null).order("id")),
   ]);
-  for (const r of [ints, meisters, guests, fus, team, cats, hist]) if (r.error) throw r.error;
-  return { interactions: ints.data, meisters: meisters.data, guests: guests.data, followUps: fus.data, team: team.data, categories: cats.data, statusHistory: hist.data };
+  for (const r of [ints, meisters, guests, fus, team, cats, hist, invites]) if (r.error) throw r.error;
+  return { interactions: ints.data.concat(trackerInvites(invites.data, guests.data, ints.data)), meisters: meisters.data, guests: guests.data, followUps: fus.data, team: team.data, categories: cats.data, statusHistory: hist.data };
 }
 
 export async function setDisplayName(newName) {

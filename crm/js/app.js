@@ -58,12 +58,12 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612231900";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612231900";
-import { exportToExcel } from "./export.js?v=202612231900";
-import { wireImport } from "./import-export.js?v=202612231900";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612231900";
-import { supabase } from "./supabase-client.js?v=202612231900";
+} from "./api.js?v=202612231903";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612231903";
+import { exportToExcel } from "./export.js?v=202612231903";
+import { wireImport } from "./import-export.js?v=202612231903";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612231903";
+import { supabase } from "./supabase-client.js?v=202612231903";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1256,7 +1256,11 @@ function wireCategorySelects(container) {
 // ============================================================
 // ANALYTICS DASHBOARD
 // ============================================================
-const METHOD_COLOR = { Phone: "#2d6cdf", Text: "#7a3de0", Email: "#e0263f", "In Person": "#1f9d5c", Other: "#55555d" };
+const METHOD_COLOR = { Phone: "#2d6cdf", Text: "#7a3de0", Email: "#e0263f", "In Person": "#1f9d5c", Other: "#55555d", "Guest Invites": "#f5a623" };
+// Analytics counts the invite email as its own type, Guest Invites, instead of Email
+const isInvite = (i) => i.kind === "guest_invite";
+const ACTIVITY_TYPES = [...METHODS, "Guest Invites"];
+const activityType = (i) => (isInvite(i) ? "Guest Invites" : i.method);
 const STATUS_COLOR = { New: "#9a9aa2", Contacted: "#f5a623", Engaged: "#f5764a", Sold: "#3ddc84", "Not Interested": "#6b6b73" };
 
 function anaRange() {
@@ -1296,11 +1300,14 @@ async function renderAnalyticsPage(route, seq) {
 
   // Team map: who logged it → which concierge name (falls back to display name)
   const loggerName = (i) => {
-    const p = d.team.find((t) => t.id === i.created_by);
+    const p = d.team.find((t) => t.id === i.created_by) || (!i.created_by && i.created_by_name && d.team.find((t) => t.full_name === i.created_by_name));
     return p?.concierge || p?.full_name || i.created_by_name || "Unknown";
   };
+  // an invite from Guest Tracker has no Meister, so the concierge filter goes by who sent it
+  const intOk = (i) => conciergeOk(i.inquiry_id ? loggerName(i) : concOf(i.meisters));
 
-  const ints = d.interactions.filter((i) => inWindow(i.occurred_at) && conciergeOk(concOf(i.meisters)));
+  const ints = d.interactions.filter((i) => inWindow(i.occurred_at) && intOk(i))
+    .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at));
   // Departed Meisters keep their history in the conversation totals but are left out of every Meister-level number.
   const departedIds = new Set(d.meisters.filter(isDeparted).map((m) => m.id));
   const meisters = d.meisters.filter((m) => !isDeparted(m) && conciergeOk(m.concierge));
@@ -1316,7 +1323,7 @@ async function renderAnalyticsPage(route, seq) {
     const len = end - from;
     const pFrom = new Date(from.getTime() - len), pTo = from;
     const inPrev = (iso) => { const t = new Date(iso); return t >= pFrom && t < pTo; };
-    const pInts = d.interactions.filter((i) => inPrev(i.occurred_at) && conciergeOk(concOf(i.meisters)));
+    const pInts = d.interactions.filter((i) => inPrev(i.occurred_at) && intOk(i));
     prev = {
       ints: pInts.length,
       contacted: new Set(pInts.filter((i) => !isGuestConvo(i)).map((i) => i.meister_id)).size,
@@ -1337,6 +1344,8 @@ async function renderAnalyticsPage(route, seq) {
   // ---- KPIs ----
   const contactedIds = new Set(ints.filter((i) => !isGuestConvo(i)).map((i) => i.meister_id).filter((id) => !departedIds.has(id)));
   const guestInts = ints.filter(isGuestConvo);
+  const invites = ints.filter(isInvite);
+  const inviteLabel = (n) => `${n.toLocaleString()} Guest ${n === 1 ? "Invite" : "Invites"}`;
   const weekEnd = endOfWeek(new Date());
   const dueThisWeek = fus.filter((f) => new Date(f.due_at) <= weekEnd);
   const inbound = ints.filter((i) => i.direction === "Inbound");
@@ -1358,14 +1367,15 @@ async function renderAnalyticsPage(route, seq) {
   const series = timeSeries(ints.map((i) => i.occurred_at), bucket, from, to);
 
   // ---- breakdowns ----
-  const byMethod = METHODS.map((m) => ({ key: m, label: m, value: ints.filter((i) => i.method === m).length, color: METHOD_COLOR[m] })).filter((x) => x.value);
+  const byMethod = ACTIVITY_TYPES.map((m) => ({ key: m, label: m, value: ints.filter((i) => activityType(i) === m).length, color: METHOD_COLOR[m] })).filter((x) => x.value);
   const conciergeNames = [...new Set([...CONCIERGES, ...ints.map(loggerName)])];
   const byConcierge = conciergeNames.map((c) => {
     const mine = ints.filter((i) => loggerName(i) === c);
-    return { key: c, label: c, value: mine.length, parts: METHODS.map((m) => ({ m, n: mine.filter((i) => i.method === m).length })) };
+    return { key: c, label: c, value: mine.length, invites: mine.filter(isInvite).length, parts: ACTIVITY_TYPES.map((m) => ({ m, n: mine.filter((i) => activityType(i) === m).length })) };
   }).filter((x) => x.value || CONCIERGES.includes(x.key));
-  const byCat = categories.map((c) => ({ key: c.id, label: c.name, value: ints.filter((i) => i.category_id === c.id).length, active: c.active })).filter((x) => x.value || x.active).sort((a, b) => b.value - a.value);
-  const untyped = ints.filter((i) => !i.category_id || !catById(i.category_id)).length;
+  const asked = ints.filter((i) => !isInvite(i)); // invites aren't questions, so they stay out of Question types
+  const byCat = categories.map((c) => ({ key: c.id, label: c.name, value: asked.filter((i) => i.category_id === c.id).length, active: c.active })).filter((x) => x.value || x.active).sort((a, b) => b.value - a.value);
+  const untyped = asked.filter((i) => !i.category_id || !catById(i.category_id)).length;
   // ---- going quiet: days since each Meister's last conversation (all time, not just the range) ----
   const lastTalk = {};
   for (const i of d.interactions) if (!isGuestConvo(i) && (!lastTalk[i.meister_id] || i.occurred_at > lastTalk[i.meister_id])) lastTalk[i.meister_id] = i.occurred_at;
@@ -1483,7 +1493,7 @@ async function renderAnalyticsPage(route, seq) {
     </div>
 
     <div class="kpi-strip kpi-strip-5">
-      <button class="kpi drill" data-drill="ints"><span class="kpi-num">${ints.length}</span><span class="kpi-label">Conversations logged${guestInts.length ? ` <span class="muted">· ${guestInts.length} with guests</span>` : ""}</span>${delta(ints.length, prev?.ints)}</button>
+      <button class="kpi drill" data-drill="ints"><span class="kpi-num">${ints.length}</span><span class="kpi-label">Conversations logged${invites.length ? ` <span class="muted">· ${inviteLabel(invites.length)}</span>` : ""}</span>${delta(ints.length, prev?.ints)}</button>
       <button class="kpi drill" data-drill="contacted"><span class="kpi-num">${contactedIds.size}</span><span class="kpi-label">Meisters contacted <span class="muted">of ${meisters.length}</span></span>${delta(contactedIds.size, prev?.contacted)}</button>
       <button class="kpi drill" data-drill="dir:Inbound"><span class="kpi-num st-sold">${inbound.length}</span><span class="kpi-label">Inbound <span class="muted">${ints.length ? Math.round((inbound.length / ints.length) * 100) + "% of logged" : ""}</span></span>${delta(inbound.length, prev?.inbound)}</button>
       <button class="kpi drill" data-drill="sales"><span class="kpi-num st-sold">${guests.length}</span><span class="kpi-label">Vehicles sold (guest orders)</span>${delta(guests.length, prev?.sales)}</button>
@@ -1493,11 +1503,11 @@ async function renderAnalyticsPage(route, seq) {
 
     <div class="ana-grid">
       <div class="card ana-span-8">
-        <div class="card-head"><h3>${I.chart} Activity over time</h3><span class="muted">${bucket === "day" ? "Daily" : bucket === "week" ? "Weekly" : "Monthly"} · ${ints.length} total</span></div>
+        <div class="card-head"><h3>${I.chart} Activity over time</h3><span class="muted">${bucket === "day" ? "Daily" : bucket === "week" ? "Weekly" : "Monthly"} · ${ints.length} total${invites.length ? ` · <button class="link-btn drill" data-drill="intsinvite" title="Invite Email Sent, ticked on Meister guests and in Guest Tracker">${inviteLabel(invites.length)}</button>` : ""}</span></div>
         ${ints.length ? barChartSvg(series, { drillPrefix: "bucket" }) : `<div class="empty-state">No activity in this range.</div>`}
       </div>
       <div class="card ana-span-4">
-        <div class="card-head"><h3>Interactions by type</h3>${guestInts.length ? `<button class="link-btn muted drill" data-drill="intsguest" title="Emails, calls and texts with Meisters' guests">${guestInts.length} with guests</button>` : ""}</div>
+        <div class="card-head"><h3>Interactions by type</h3>${guestInts.length > invites.length ? `<button class="link-btn muted drill" data-drill="intsguest" title="Emails, calls and texts with Meisters' guests">${guestInts.length} with guests</button>` : ""}</div>
         ${byMethod.length ? donutSvg(byMethod, "method") : `<div class="empty-state">Nothing yet.</div>`}
       </div>
 
@@ -1516,16 +1526,16 @@ async function renderAnalyticsPage(route, seq) {
         <div class="stack-list">
           ${byConcierge.map((c) => `
             <button class="stack-row drill" data-drill="logger:${escapeAttr(c.key)}">
-              <span class="stack-label">${escapeHtml(c.label)}</span>
+              <span class="stack-label">${escapeHtml(c.label)}${c.invites ? `<span class="stack-sub">${inviteLabel(c.invites)}</span>` : ""}</span>
               <span class="stack-track">${c.parts.filter((p) => p.n).map((p) => `<span class="stack-seg" style="width:${(p.n / Math.max(1, c.value)) * 100}%;background:${METHOD_COLOR[p.m]}" title="${p.m}: ${p.n}"></span>`).join("")}</span>
               <span class="bar-val">${c.value}</span>
             </button>`).join("") || `<div class="empty-state">Nothing yet.</div>`}
         </div>
-        <div class="legend">${METHODS.map((m) => `<span class="legend-item"><span class="legend-dot" style="background:${METHOD_COLOR[m]}"></span>${m}</span>`).join("")}</div>
+        <div class="legend">${ACTIVITY_TYPES.map((m) => `<span class="legend-item"><span class="legend-dot" style="background:${METHOD_COLOR[m]}"></span>${m}</span>`).join("")}</div>
       </div>
 
       <div class="card ana-span-4">
-        <div class="card-head"><h3>${I.tag} Question types</h3><span class="muted">${ints.length - untyped} typed</span></div>
+        <div class="card-head"><h3>${I.tag} Question types</h3><span class="muted">${asked.length - untyped} typed</span></div>
         <div class="bar-chart">
           ${byCat.map((c) => `
             <button class="bar-row drill" data-drill="cat:${c.key}">
@@ -1646,7 +1656,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612231900");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612231903");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1668,7 +1678,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612231900");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612231903");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -1741,7 +1751,8 @@ function drillContent(key, ctx) {
   switch (kind) {
     case "ints": return intsList(ctx.ints, "All conversations in range");
     case "intsguest": return intsList(ctx.ints.filter(isGuestConvo), "Conversations with guests in range");
-    case "contacted": return meisterList(ctx.meisters.filter((m) => ctx.ints.some((i) => i.meister_id === m.id)), "Meisters contacted in range");
+    case "intsinvite": return intsList(ctx.ints.filter(isInvite), "Guest Invites", `${ctx.ints.filter(isInvite).length} sent in range`);
+    case "contacted": return meisterList(ctx.meisters.filter((m) => ctx.ints.some((i) => i.meister_id === m.id && !isGuestConvo(i))), "Meisters contacted in range");
     case "sales": {
       const rows = ctx.guests;
       return {
@@ -1764,7 +1775,7 @@ function drillContent(key, ctx) {
       const rows = pt ? ctx.ints.filter((i) => { const t = new Date(i.occurred_at); return t >= pt.start && t < pt.end; }) : [];
       return intsList(rows, `Activity — ${pt ? pt.label : ""}`);
     }
-    case "method": return intsList(ctx.ints.filter((i) => i.method === arg), `${arg} interactions`);
+    case "method": return intsList(ctx.ints.filter((i) => activityType(i) === arg), arg === "Guest Invites" ? arg : `${arg} interactions`);
     case "dir": return intsList(ctx.ints.filter((i) => (arg === "__none" ? !i.direction : i.direction === arg)), arg === "__none" ? "Direction not recorded" : `${arg} conversations`);
     case "heat": {
       const [dIdx, hIdx] = arg.split(":").map(Number);
@@ -1833,13 +1844,13 @@ function drillContent(key, ctx) {
     case "logger": return intsList(ctx.ints.filter((i) => ctx.loggerName(i) === arg), `Logged by ${arg}`);
     case "status": return meisterList(ctx.meisters.filter((m) => m.status === arg), `Meisters — ${arg}`);
     case "meister": {
-      const rows = ctx.ints.filter((i) => i.meister_id === arg);
+      const rows = ctx.ints.filter((i) => i.meister_id === arg && !isGuestConvo(i));
       const m = rows[0]?.meisters;
       return { ...intsList(rows, m?.name || "Meister"), sub: `${rows.length} conversations in range · <a href="#/meister/${arg}">open profile</a>` };
     }
     case "cat": {
       const isNone = arg === "__none";
-      const rows = ctx.ints.filter((i) => (isNone ? !i.category_id || !catById(i.category_id) : i.category_id === arg));
+      const rows = ctx.ints.filter((i) => !isInvite(i) && (isNone ? !i.category_id || !catById(i.category_id) : i.category_id === arg));
       const name = isNone ? "No type selected" : catById(arg)?.name || "Question type";
       return {
         title: name, sub: `${rows.length} ${rows.length === 1 ? "conversation" : "conversations"}`,
@@ -1866,8 +1877,8 @@ function drillNoteHtml(r) {
         <span class="method-badge method-${slug(r.method)}">${METHOD_ICON[r.method] || ""} ${escapeHtml(r.method)}</span>
         ${directionChip(r.direction)}
         ${guestChip(r)}
-        ${categorySelectHtml(r)}
-        <a href="#/meister/${r.meister_id}" class="activity-meister">${escapeHtml(r.meisters?.name || "Unknown")}</a>
+        ${isInvite(r) ? "" : categorySelectHtml(r)}
+        ${r.inquiry_id ? `<a href="../profiles/#/${{ referral: "referrals", website: "level3" }[r.inquiry_source] || "inquiries"}/${r.inquiry_id}" class="activity-meister" title="Not on a Meister's guest list. Opens in Guest Tracker">${{ referral: "Referrals", website: "Level 3 Data" }[r.inquiry_source] || "Inquiries"}</a>` : `<a href="#/meister/${r.meister_id}" class="activity-meister">${escapeHtml(r.meisters?.name || "Unknown")}</a>`}
         <span class="muted">${escapeHtml(r.created_by_name || "someone")} &middot; ${fmtDateTime(r.occurred_at)}</span>
       </div>
       <div class="note-text">${escapeHtml(r.note)}</div>
@@ -3998,7 +4009,7 @@ function wirePhoneInput(input) {
 function guestChip(i) {
   const n = i.guest_name || i.guestName;
   if (!i.guest_id && !n) return "";
-  return `<span class="guest-to-chip" title="This was with the Meister's guest, not the Meister">${I.users || ""} To guest${n ? `: ${escapeHtml(n)}` : ""}</span>`;
+  return `<span class="guest-to-chip" title="${i.inquiry_id ? "This was with the guest" : "This was with the Meister's guest, not the Meister"}">${I.users || ""} To guest${n ? `: ${escapeHtml(n)}` : ""}</span>`;
 }
 const isGuestConvo = (i) => !!(i.guest_id || i.kind === "guest_invite");
 

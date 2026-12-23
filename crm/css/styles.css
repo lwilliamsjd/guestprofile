@@ -803,6 +803,7 @@ button.legend-item:hover { color: var(--text); }
 }
 .stack-row:hover { background: var(--panel-2); border-color: var(--border); }
 .stack-label { font-size: 13px; font-weight: 600; }
+.stack-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; color: #f5a623; white-space: nowrap; }
 .stack-track { display: flex; height: 14px; background: var(--panel-3); border-radius: 100px; overflow: hidden; }
 .stack-seg { display: block; height: 100%; }
 .bar-row.drill { cursor: pointer; }
