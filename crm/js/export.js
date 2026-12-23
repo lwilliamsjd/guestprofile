@@ -1,4 +1,4 @@
-import { fetchAllForExport, listMeisterRollups, markExported, logExport } from "./api.js?v=202612212047";
+import { fetchAllForExport, listMeisterRollups, markExported, logExport } from "./api.js?v=202612231900";
 
 // Dates are written as real Excel date cells (not text) so they sort and
 // filter properly in Excel.

@@ -1,5 +1,5 @@
-import { supabase } from "./supabase-client.js?v=202612212047";
-import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612212047";
+import { supabase } from "./supabase-client.js?v=202612231900";
+import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612231900";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
