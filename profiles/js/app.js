@@ -6,18 +6,18 @@ import {
   joinPresence, setEditing, leavePresence,
   listMyNotifications, countMyUnread, markNotificationRead, markAllNotificationsRead, markInquiryNotificationsRead, subscribeMyNotifications,
   listInquiries, listInquiryKeys, moveInquiriesTo, logReferralImport, latestReferralImport, undoReferralImport, level3Candidates, level3Mark, logInquiryImport, latestImportLog, latestLevel3Handoff, level3Decisions, saveLevel3Decisions, finishLevel3Handoff, forgetLevel3Batch, getInquiry, createInquiry, createInquiries, undoInquiryImport, updateInquiry, deleteInquiry, listDealerLocations, meisterGuestMatches, inquiryGuestLinks, mergeGuestInquiry, mergeInquiries, unmergeInquiry, inquiryEmailSiblings, listTeamAccess, setUserAccess, setDashboardAccess, createUserLogin, resetUserPassword,
-  applicantGuestLinks, pipelineGihLevels,
+  applicantGuestLinks, pipelineGihLevels, pipelineMeisterGuests, pipelineApplicantGuests,
   listInquiryNotes, addInquiryNote, deleteInquiryNote, listInquiryFiles, uploadInquiryFile, inquiryFileUrl, deleteInquiryFile, getInquirySeen, markInquiriesSeen,
-} from "./api.js?v=202612231903";
+} from "./api.js?v=202612281023";
 import {
   USAGE_OPTIONS, normUsage, HPDE_LEVELS, RACE_LEVELS, LFA_STATUSES, DECISIONS, USAGE_SPLIT, CROSS_STATUSES, TIMING_FLEX, SOCIAL_PLATFORMS,
   escapeHtml, initials, garageOf, totalMiles, fmtDate, profileId, location, lfaStatusOf, rowsOf, usageSplitOf, splitTotal,
   avgOwnership, driverStyleLabel, quarterKey, linesOf, fmtK,
   buildSummaryText, buildPersonaHtml, CODE_PHRASE, PHRASE_MAX, PERSONA_SUGGESTIONS, isCodePhrase, SHORT_BIO_FITS, shortBio, SPEC_OPTIONS, SPEC_LABELS, specLabel, specText,
-} from "./outputs.js?v=202612231903";
-import { SUPABASE_URL } from "./config.js?v=202612231903";
-import { supabase } from "./supabase-client.js?v=202612231903";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612231903";
+} from "./outputs.js?v=202612281023";
+import { SUPABASE_URL } from "./config.js?v=202612281023";
+import { supabase } from "./supabase-client.js?v=202612281023";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "../../crm/js/sitesearch.js?v=202612281023";
 
 const app = document.getElementById("app");
 
@@ -1820,15 +1820,15 @@ function weekStart(d) {
 
 async function renderAnalytics(seq) {
   const main = shell("analytics", `<div class="loading">Crunching numbers…</div>`);
-  let all, inqs = null, PM = null;
-  try { [all, inqs] = await Promise.all([listApplicants(), listInquiries().catch(() => null)]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
-  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612231903"), import("./pipelinemap.js?v=202612231903")]); PM = { ...p, ...m }; } catch { PM = null; }
+  let all, inqs = null, PM = null, mGuests = [];
+  try { [all, inqs, mGuests] = await Promise.all([listApplicants(), listInquiries().catch(() => null), pipelineMeisterGuests().then((x) => x.rows).catch(() => [])]); } catch (e) { main.innerHTML = `<div class="banner error">${escapeHtml(e.message)}</div>`; return; }
+  try { const [p, m] = await Promise.all([import("./pipeline.js?v=202612281023"), import("./pipelinemap.js?v=202612281023")]); PM = { ...p, ...m }; } catch { PM = null; }
   if (seq !== renderSeq) return;
   liveRefresh = async () => { try { all = await listApplicants(); draw(); } catch {} };
   // Pipeline across the country: everyone in Guest Tracker by stage (VIP filter applies, the status filter is applicants only)
   const buildPL = () => {
     if (!PM || !inqs) return null;
-    const PL = PM.assemblePipeline({ applicants: all, inquiries: inqs });
+    const PL = PM.assemblePipeline({ applicants: all, inquiries: inqs, meisterGuests: mGuests });
     if (analyticsState.vip) { ["app", "inq", "l3"].forEach((k) => { PL[k] = PL[k].filter((r) => r.vip); }); PL.all = [...PL.app, ...PL.inq, ...PL.l3]; }
     if (analyticsState.agl) { ["app", "inq", "l3"].forEach((k) => { PL[k] = PL[k].filter((r) => r.agl); }); PL.all = [...PL.app, ...PL.inq, ...PL.l3]; }
     return PL;
@@ -2123,7 +2123,7 @@ async function renderAnalytics(seq) {
     // Create PDF: a real report (crm/js/reportkit.js look) from these numbers, in its own window
     main.querySelector("#an-print").addEventListener("click", async () => {
       let AR, KIT;
-      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612231903"), import("../../crm/js/reportkit.js?v=202612092056")]); }
+      try { [AR, KIT] = await Promise.all([import("./analyticsreport.js?v=202612281023"), import("../../crm/js/reportkit.js?v=202612092056")]); }
       catch (e) { return alert("The PDF didn't load: " + (e.message || e)); }
       const LIGHT = { [NEUTRAL]: "#a1a1aa", "#3a3a40": "#d4d4d8" };
       const cnt = (items, palette = false) => items.map((it, i) => ({ label: it.label, n: it.rows.length, color: LIGHT[it.color] || it.color || (it.neutral ? "#a1a1aa" : palette ? PALETTE[i % PALETTE.length] : undefined) }));
@@ -3056,7 +3056,7 @@ async function renderInquiryForm(route, seq) {
     if (zip.length !== 5) { box.innerHTML = ""; return; }
     box.innerHTML = `<span class="muted">Finding the closest dealers…</span>`;
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612231903");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612281023");
       const here = await lookupZip(zip);
       if (my !== zipSeq) return;
       if (here && fill) {
@@ -3408,7 +3408,7 @@ async function renderReferralImport(seq) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612231903");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612281023");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3704,7 +3704,7 @@ async function renderL3Import(seq, pending = false) {
     go.disabled = true; go.textContent = "Importing…";
     const batch = crypto.randomUUID(), importedAt = new Date().toISOString();
     try {
-      const { lookupZip, closestDealers } = await import("./geo.js?v=202612231903");
+      const { lookupZip, closestDealers } = await import("./geo.js?v=202612281023");
       const dealers = await dealerLocations();
       const out = [];
       for (const r of adds) {
@@ -3803,7 +3803,7 @@ function inquiryAnalyticsHtml(everyone) {
 }
 
 // ---------- Pipeline: everyone in Guest Tracker by stage (Applicants, Inquiries, Level 3), with a PDF ----------
-const pipelineState = Object.assign({ q: "", stage: "", vip: false, me: false, agl: false, aga: false, nom: false }, store.get("gtap-pipeline") || {});
+const pipelineState = Object.assign({ q: "", stage: "", vip: false, me: false, agl: false, aga: false, nom: false, ref: false }, store.get("gtap-pipeline") || {});
 // Pipeline tag filters: the VIP / AG Approved / AG List / Dealer nominated tiles and the chips toggle these,
 // and the PDF follows them (named on its cover). They combine: VIP + AG List = both.
 const PL_TAGS = [
@@ -3812,17 +3812,19 @@ const PL_TAGS = [
   { k: "agl", label: "AG List", test: (r) => r.agl },
   { k: "me", label: "ME List", test: (r) => r.me },
   { k: "nom", label: "Dealer nominated", test: (r) => r.dealer.kind === "nominated" || r.dealer.kind === "hidden" },
+  { k: "ref", label: "Referrals", test: (r) => r.ref },
 ];
 const plTagOk = (r) => PL_TAGS.every((t) => !pipelineState[t.k] || t.test(r));
 async function renderPipeline(seq) {
   const main = shell("pipeline", `<div class="loading">Building the pipeline…</div>`);
   const crm = currentProfile?.crm_access !== false;
-  let PL, mod, gihMissing = false, gihError = "";
+  let PL, mod, gihMissing = false, gihError = "", mgMissing = false, mgError = "";
   async function load() {
-    const [apps, inqs, appGuests, inqLinks, gih, m] = await Promise.all([
-      listApplicants(), listInquiries(), crm ? applicantGuestLinks().catch(() => []) : [], inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612231903"),
+    const [apps, inqs, appGuests, inqLinks, gih, mg, m] = await Promise.all([
+      listApplicants(), listInquiries(), (crm ? applicantGuestLinks() : pipelineApplicantGuests()).catch(() => []), inquiryGuestLinks().catch(() => []), pipelineGihLevels().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), pipelineMeisterGuests().catch((e) => ({ rows: [], missing: false, error: e.message || "network error" })), import("./pipeline.js?v=202612281023"),
     ]);
-    mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows });
+    mod = m; gihMissing = gih.missing; gihError = gih.error || ""; PL = m.assemblePipeline({ applicants: apps, inquiries: inqs, appGuests, inqLinks, gihLevels: gih.rows, meisterGuests: mg.rows });
+    mgMissing = mg.missing; mgError = mg.error || "";
   }
   try { await load(); } catch (e) { main.innerHTML = `<div class="banner error">Couldn't load the pipeline: ${escapeHtml(e.message)}</div>`; return; }
   if (seq !== renderSeq) return;
@@ -3843,12 +3845,12 @@ async function renderPipeline(seq) {
       const cols = mod.PIPELINE_COLS[s.key];
       return `<div class="an-section-title pl-title" style="--c:${s.color}"><span class="pl-sw"></span>${s.title} · ${rows.length}${rows.length !== PL[s.key].length ? ` of ${PL[s.key].length}` : ""}<span class="pl-sub">${s.sub}</span></div>
         ${rows.length ? `<div class="table-wrap"><table class="crm-table pl-table pl-${s.key}"><thead><tr>${cols.map((c) => `<th>${c.h}</th>`).join("")}</tr></thead>
-          <tbody>${rows.map((r) => `<tr data-href="${r.href}">${cols.map((c) => `<td>${c.c(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+          <tbody>${rows.map((r) => `<tr ${r.href ? `data-href="${r.href}"` : `class="pl-nolink"`}>${cols.map((c) => `<td>${c.c(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
         : `<div class="empty-state">${PL[s.key].length ? "No one here matches the search." : "No one at this stage right now."}</div>`}`;
     };
     main.innerHTML = `
       <div class="page-header">
-        <div><h1>Pipeline</h1><p class="muted">Everyone in Guest Tracker by stage: interviewed, in direct contact, and Level 3 online${PL.dupes ? ` · ${PL.dupes} Level 3 ${PL.dupes === 1 ? "entry is" : "entries are"} the same person as an inquiry and counted there` : ""}</p></div>
+        <div><h1>Pipeline</h1><p class="muted">Everyone in Guest Tracker by stage: interviewed, in direct contact, and everyone else who reached Level 3. <b>${S.gih3}</b> of them have reached Level 3.${PL.dupes ? ` · ${PL.dupes} Level 3 ${PL.dupes === 1 ? "entry is" : "entries are"} the same person as an inquiry and counted there` : ""}</p></div>
         <div class="page-actions"><button class="btn btn-primary" id="pl-pdf" ${S.total ? "" : "disabled"}>${I.doc}Create PDF</button></div>
       </div>
       <div class="kpi-strip pl-kpis">
@@ -3867,12 +3869,15 @@ async function renderPipeline(seq) {
         <button class="chip ${pipelineState.vip ? "active" : ""}" id="pl-vip">${I.star}VIP only</button>
         <button class="chip ${pipelineState.me ? "active" : ""}" id="pl-me" title="On the ME List (Lexus marketing)">ME List only <span class="muted">${S.me}</span></button>
         <button class="chip ${pipelineState.agl ? "active" : ""}" id="pl-agl" title="On the AG List: HQ referrals from AG (not AG Approved)">AG List only <span class="muted">${S.agl}</span></button>
+        <button class="chip ${pipelineState.ref ? "active" : ""}" data-pltag="ref" title="Came to us as a referral">Referrals <span class="muted">${PL.all.filter((r) => r.ref).length}</span></button>
         ${pipelineState.aga ? `<button class="chip active" data-pltag="aga">AG Approved only ✕</button>` : ""}
         ${pipelineState.nom ? `<button class="chip active" data-pltag="nom">Dealer nominated only ✕</button>` : ""}
         ${anyTag ? `<button class="chip" id="pl-clear">Clear filters</button>` : ""}
       </div>
       ${!crm ? `<div class="banner" style="margin-bottom:10px">Dealer names show for Concierge CRM users only.</div>` : ""}
       ${gihMissing && currentProfile?.is_admin ? `<div class="banner" style="margin-bottom:10px">GIH Level 1 and 2 come from the Sales Dashboard buyer list. Run the PIPELINE GIH LEVELS SQL in Supabase to show them here.</div>` : ""}
+      ${mgMissing && currentProfile?.is_admin ? `<div class="banner" style="margin-bottom:10px">Level 3 guests who are only on a Meister's list are missing here. Run the PIPELINE MEISTER GUESTS SQL in Supabase to show them.</div>` : ""}
+      ${mgError ? `<div class="banner error" style="margin-bottom:10px">Couldn't load the Level 3 guests on Meister lists (${escapeHtml(mgError)}), so Level 3 is short. Refresh to try again.</div>` : ""}
       ${gihError && currentProfile?.is_admin ? `<div class="banner" style="margin-bottom:10px">Couldn't load GIH Level 1 and 2 from the Sales Dashboard buyer list (${escapeHtml(gihError)}). Refresh to try again.</div>` : ""}
       ${mod.STAGES.map(section).join("")}`;
     main.querySelectorAll("[data-stage]").forEach((b) => b.addEventListener("click", () => { pipelineState.stage = b.dataset.stage === pipelineState.stage ? "" : b.dataset.stage; draw(); }));
@@ -3883,7 +3888,7 @@ async function renderPipeline(seq) {
     main.querySelector("#pl-clear")?.addEventListener("click", () => { PL_TAGS.forEach((t) => (pipelineState[t.k] = false)); draw(); });
     const qi = main.querySelector("#pl-q");
     let t; qi.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { pipelineState.q = qi.value; const pos = qi.selectionStart; draw(); const n = main.querySelector("#pl-q"); n.focus(); n.setSelectionRange(pos, pos); }, 200); });
-    main.querySelectorAll("tr[data-href]").forEach((tr) => tr.addEventListener("click", () => navigate(tr.dataset.href)));
+    main.querySelectorAll("tr[data-href]").forEach((tr) => tr.addEventListener("click", () => (tr.dataset.href.startsWith("#") ? navigate(tr.dataset.href) : window.open(tr.dataset.href, "_blank", "noopener"))));
     main.querySelector("#pl-pdf").addEventListener("click", () => {
       const win = window.open("", "_blank");
       if (!win) return alert("Allow pop ups for this site to open the PDF.");
@@ -3908,7 +3913,7 @@ async function openInquiryMap(inqs, vipOnly = false) {
   if (!win) return alert("Allow pop ups for this site to open the map report.");
   win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
   try {
-    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612231903");
+    const { buildInquiryMapReport } = await import("./inquirymap.js?v=202612281023");
     const html = buildInquiryMapReport(inqs || [], { by: currentProfile?.full_name || "", vipOnly });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
     win.location.href = url;

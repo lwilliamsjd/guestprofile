@@ -131,6 +131,14 @@ function rpc(name, a) {
   // participating dealers (Concierge CRM Meisters with a dealership and ZIP)
   if (name === "dealer_locations") { const seen = new Set(); return { data: (d.meisters || []).filter((m) => !m.deleted_at && !m.departed_at && m.dealership && m.zip).filter((m) => { const k = m.dealership.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).map((m) => ({ dealership: m.dealership.trim(), city: m.city || "", state: m.state || "", zip: String(m.zip) })), error: null }; }
   if (name === "pipeline_gih_levels") { if (!d.pipeline_gih) return { data: null, error: { message: "Could not find the function public.pipeline_gih_levels in the schema cache" } }; return { data: d.pipeline_gih, error: null }; }
+  if (name === "pipeline_applicant_guests") return { data: liveGuests().filter((g) => g.applicant_id).map((g) => ({ applicant_id: g.applicant_id, vip: !!g.vip, gih_level3: !!g.gih_level3 })), error: null };
+  // PIPELINE MEISTER GUESTS (levels are just [3] here; the real one reads the buyer list)
+  if (name === "pipeline_meister_guests") {
+    const lo = (x) => String(x || "").trim().toLowerCase(), shown = (d.inquiries || []).filter((q) => q.applicant_id || q.status === "Moved" || q.source !== "referral" || (q.gih_levels || []).includes(3)), seen = new Set();
+    return { data: liveGuests().filter((g) => g.gih_level3 && !g.applicant_id && !shown.some((q) => q.id === g.inquiry_id || (g.email && lo(q.email) === lo(g.email)) || (nk(q.name) === nk(g.guest_name) && z5(g.zip) && z5(q.zip) === z5(g.zip))))
+      .filter((g) => { const k = lo(g.email) || g.id; if (seen.has(k)) return false; seen.add(k); return true; })
+      .map((g) => { const m = d.meisters.find((x) => x.id === g.meister_id); return { guest_name: g.guest_name, zip: g.zip, vip: !!g.vip, levels: [3], l3_on: String(g.gih3_added_at || g.created_at || "").slice(0, 10), invite_sent: !!g.invite_sent_at, guest_id: meCrm ? g.id : null, guest_status: meCrm ? g.guest_status : null, meister_id: meCrm ? m.id : null, meister_name: meCrm ? m.name : null, dealership: meCrm ? m.dealership : null }; }), error: null };
+  }
   if (name === "inquiry_guest_links") {
     const out = [];
     for (const g of liveGuests()) { const m = d.meisters.find((x) => x.id === g.meister_id); for (const i of d.inquiries || []) {

@@ -2926,3 +2926,84 @@ end $$;
 revoke execute on function public.dashboard_refresh_stats() from public, anon;
 grant execute on function public.dashboard_refresh_stats() to authenticated;
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- PIPELINE MEISTER GUESTS (Dec 2026, Rob)
+-- Level 3 guests who are only on a Meister's guest list, so the Pipeline's Level 3 stage
+-- holds everyone who reached Level 3. The Level 3 import matches them to the guest list and
+-- never adds them to Guest Tracker, so the Pipeline used to miss them.
+-- Left out: guests linked to a profile, and guests the Pipeline already shows as an
+-- inquiry, a Level 3 entry or a Level 3 referral (merged, same email, or same name + ZIP).
+-- Everyone signed in gets name, ZIP, VIP, GIH levels, Level 3 date and invite sent.
+-- The guest, Meister, dealership and status come back only for Concierge CRM users.
+-- Safe to run twice.
+-- =====================================================================
+create or replace function public.pipeline_meister_guests()
+returns table (guest_name text, zip text, vip boolean, levels smallint[], l3_on date, invite_sent boolean,
+               guest_id uuid, guest_status text, meister_id uuid, meister_name text, dealership text)
+language plpgsql security definer stable set search_path = public as $$
+declare cur uuid; crm boolean;
+begin
+  if auth.uid() is null then return; end if;
+  crm := coalesce(public.has_crm_access(), false);
+  select i.id into cur from dashboard_imports i
+   where i.completed_at is not null and i.undone_at is null
+   order by i.completed_at desc limit 1;
+  return query
+  with shown as materialized (
+    select q.id, lower(trim(q.email)) as em, public.norm_person_name(q.name) as nm, public.zip5(q.zip) as z
+      from inquiries q
+     where q.applicant_id is not null or q.status = 'Moved'
+        or q.source is distinct from 'referral' or 3 = any(coalesce(q.gih_levels, '{}'))
+  ), gs as materialized (
+    select g.*, m.name as m_name, m.dealership as m_deal, lower(trim(g.email)) as em,
+           public.norm_person_name(g.guest_name) as nm, public.zip5(g.zip) as z
+      from guests g join meisters m on m.id = g.meister_id
+     where m.deleted_at is null and g.gih_level3 and g.applicant_id is null
+  ), only_guest as (
+    select gs.* from gs
+     where not exists (select 1 from shown s where s.id = gs.inquiry_id)
+       and not exists (select 1 from shown s where gs.em <> '' and s.em = gs.em)
+       and not exists (select 1 from shown s where length(gs.nm) > 2 and s.nm = gs.nm and s.z = gs.z)
+       -- the same person on another Meister's list is already on a profile
+       and not exists (select 1 from guests o where o.applicant_id is not null and gs.em <> '' and lower(trim(o.email)) = gs.em)
+  ), one as ( -- on two lists: once
+    select distinct on (coalesce(nullif(o.em, ''), o.nm || '|' || coalesce(o.z, o.id::text))) o.*
+      from only_guest o
+     order by coalesce(nullif(o.em, ''), o.nm || '|' || coalesce(o.z, o.id::text)), (o.invite_sent_at is null), o.created_at
+  )
+  select o.guest_name, o.zip, coalesce(o.vip, false),
+         array(select distinct x from unnest(coalesce(b.lv, '{}'::smallint[]) || 3::smallint) x order by x),
+         coalesce(b.d3, o.gih3_added_at::date, o.created_at::date),
+         o.invite_sent_at is not null,
+         case when crm then o.id end, case when crm then o.guest_status end,
+         case when crm then o.meister_id end, case when crm then o.m_name end, case when crm then o.m_deal end
+    from one o
+    left join lateral (
+      select array_agg(distinct r.l) filter (where r.l is not null) as lv,
+             min(left(r.ts, 10)) filter (where r.l = 3 and r.ts ~ '^\d{4}-\d{2}-\d{2}')::date as d3
+        from (select d.rec->>'ts' as ts,
+                     (case when t.t ~* '(ready\s*to\s*buy|concierge|level\s*3|\ml3\M|LWLX60002051)' then 3
+                           when t.t ~* '(gr\s*account|gr\s*profile|LWLX60002058)' then 2
+                           when t.t ~* '(handraiser|LWLX60001680)' then 1 end)::smallint as l
+                from dashboard_records d
+                cross join lateral (select coalesce(d.rec->>'camp', '') || ' ' || coalesce(d.rec->>'cc', '') as t) t
+               where d.import_id = cur and d.em = o.em and o.em <> '') r
+    ) b on true;
+end $$;
+revoke execute on function public.pipeline_meister_guests() from public, anon;
+grant execute on function public.pipeline_meister_guests() to authenticated;
+
+-- Which profiles are linked to a Meister guest, for people without CRM access, so their Pipeline
+-- counts Level 3 and Dealer nominated the same way. No names, Meister or dealership.
+create or replace function public.pipeline_applicant_guests()
+returns table (applicant_id uuid, vip boolean, gih_level3 boolean)
+language sql security definer stable set search_path = public as $$
+  select g.applicant_id, bool_or(coalesce(g.vip, false)), bool_or(coalesce(g.gih_level3, false))
+    from guests g join meisters m on m.id = g.meister_id
+   where auth.uid() is not null and m.deleted_at is null and g.applicant_id is not null
+   group by g.applicant_id;
+$$;
+revoke execute on function public.pipeline_applicant_guests() from public, anon;
+grant execute on function public.pipeline_applicant_guests() to authenticated;
+notify pgrst, 'reload schema';

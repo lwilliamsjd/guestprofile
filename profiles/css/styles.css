@@ -1021,3 +1021,7 @@ svg { width: 1em; height: 1em; flex-shrink: 0; vertical-align: -0.15em; }
 .exp-log tr:last-child td { border-bottom: 0; }
 .log-who { margin-bottom: 10px; min-width: 200px; background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13px; }
 .log-note { margin: 10px 0 0; font-size: 12.5px; }
+
+.pl-table .tg.mg { color: #3cc5bc; border-color: currentColor; }
+.pl-table .tg.ref { color: #f0a35a; border-color: currentColor; }
+.pl-table tbody tr.pl-nolink { cursor: default; }

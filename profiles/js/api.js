@@ -1,5 +1,5 @@
-import { supabase } from "./supabase-client.js?v=202612231903";
-import { activeSession, markActive, clearLocalData, sendExport } from "../../crm/js/security.js?v=202612231903";
+import { supabase } from "./supabase-client.js?v=202612281023";
+import { activeSession, markActive, clearLocalData, sendExport } from "../../crm/js/security.js?v=202612281023";
 
 // ---------- auth ----------
 export async function signIn(email, password) {
@@ -467,6 +467,18 @@ export async function pipelineGihLevels() {
   const { data, error } = await supabase.rpc("pipeline_gih_levels");
   if (error) { const missing = /pipeline_gih_levels|function|schema cache/i.test(error.message || ""); return { rows: [], missing, error: missing ? "" : error.message || "unknown error" }; }
   return { rows: data || [], missing: false, error: "" };
+}
+// Level 3 guests who are only on a Meister's guest list, for the Pipeline's Level 3 stage. The guest, Meister
+// and dealership come back only for CRM users. { rows, missing: true } until the PIPELINE MEISTER GUESTS SQL is run.
+export async function pipelineMeisterGuests() {
+  const { data, error } = await supabase.rpc("pipeline_meister_guests");
+  if (error) { const missing = /function|schema cache/i.test(error.message || ""); return { rows: [], missing, error: missing ? "" : error.message || "unknown error" }; }
+  return { rows: data || [], missing: false, error: "" };
+}
+// Which profiles are linked to a Meister guest, for users without CRM access (no names or dealers).
+export async function pipelineApplicantGuests() {
+  const { data, error } = await supabase.rpc("pipeline_applicant_guests");
+  return error ? [] : data || [];
 }
 // Entries that share an email with another entry (merged automatically). Empty until the SQL is run.
 export async function inquiryEmailSiblings() {

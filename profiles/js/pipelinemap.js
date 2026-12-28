@@ -4,7 +4,7 @@
 // for a clicked state; the tables underneath show every state and Area. The map shapes are the Sales Dashboard's
 // bundled US map (no map service), so it looks the same on screen and when printed.
 import { MAP_W, MAP_H, STATE_PATHS, STATE_CENTROIDS, NATION_PATH } from "../../dashboard/js/usmap.js";
-import { AREAS } from "./pipeline.js?v=202612231903";
+import { AREAS } from "./pipeline.js?v=202612281023";
 import { STATE_NAMES } from "../../crm/js/guestmap.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -18,7 +18,7 @@ const SMALL = new Set(["RI", "DE", "DC", "CT", "NJ", "MA", "NH", "VT", "MD"]);
 export const MAP_APPROVED = { key: "approved", label: "% Recommended", color: "#1f9d55" };
 export const MAP_STAGES = [
   { key: "all", label: "Everyone", color: "#b9bdc7", desc: "everyone in the pipeline" },
-  { key: "l3", label: "Level 3", color: "#1fb5ad", desc: "Level 3 profile online, not yet contacted" },
+  { key: "l3", label: "Level 3", color: "#1fb5ad", desc: "Reached Level 3, not yet an inquiry or applicant" },
   { key: "inq", label: "Inquiries", color: "#f2782a", desc: "in direct contact, not yet interviewed" },
   { key: "app", label: "Applicants", color: "#4d8bff", desc: "interviewed by the Concierge Team" },
   { key: "green", label: "Green", color: "#1f9d55", desc: "applicants the Concierge Team recommends" },

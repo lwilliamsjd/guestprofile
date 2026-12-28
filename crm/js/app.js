@@ -58,12 +58,12 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612231903";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612231903";
-import { exportToExcel } from "./export.js?v=202612231903";
-import { wireImport } from "./import-export.js?v=202612231903";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612231903";
-import { supabase } from "./supabase-client.js?v=202612231903";
+} from "./api.js?v=202612281023";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612281023";
+import { exportToExcel } from "./export.js?v=202612281023";
+import { wireImport } from "./import-export.js?v=202612281023";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612281023";
+import { supabase } from "./supabase-client.js?v=202612281023";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -1656,7 +1656,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612231903");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612281023");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1678,7 +1678,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612231903");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612281023");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
