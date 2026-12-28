@@ -58,12 +58,12 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markMeisterNotificationsRead,
-} from "./api.js?v=202612281023";
-import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612281023";
-import { exportToExcel } from "./export.js?v=202612281023";
-import { wireImport } from "./import-export.js?v=202612281023";
-import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612281023";
-import { supabase } from "./supabase-client.js?v=202612281023";
+} from "./api.js?v=202612281710";
+import { SPEC_OPTIONS, SPEC_LABELS, specLabel, specGroups } from "../../profiles/js/outputs.js?v=202612281710";
+import { exportToExcel } from "./export.js?v=202612281710";
+import { wireImport } from "./import-export.js?v=202612281710";
+import { initSiteSearch, triggerHtml as siteSearchButton } from "./sitesearch.js?v=202612281710";
+import { supabase } from "./supabase-client.js?v=202612281710";
 
 const app = document.getElementById("app");
 let currentProfile = null;
@@ -91,6 +91,7 @@ const DIRECTIONS = ["Outbound", "Inbound"];
 const GUEST_STATUSES = ["Submitted", "Nominated", "Waitlist", "Denied", "Allocated", "Delivered"];
 const GUEST_PATH = ["Submitted", "Nominated", "Allocated", "Delivered"]; // the main journey; Waitlist and Denied branch off it
 const guestStatus = (g) => (GUEST_STATUSES.includes(g?.guest_status) ? g.guest_status : g?.guest_status === "Ordered" ? "Allocated" : "Submitted");
+const DELIVERY_INTEREST = ["Japan/Fuji Experience", "Track Experience", "GREC", "Custom Delivery"]; // same list as the Applicant profile form (profiles/js/app.js)
 const DELIVERY_OPTIONS = ["Japan Factory / Fuji Experience", "GREC Delivery", "Local Track Delivery", "Custom Delivery"];
 const GUEST_VARIANTS = ["GR GT"]; // future variants get added here once public
 const STALE_DAYS = 60; // no contact for this long = "stale" on the dashboard
@@ -1444,10 +1445,11 @@ async function renderAnalyticsPage(route, seq) {
   const tTop = meisters.filter((m) => tPerM.get(m.id)).map((m) => ({ ...m, n: tPerM.get(m.id), alloc: tg.filter((g) => g.meister_id === m.id && isAlloc(g)).length }))
     .sort((a, b) => b.n - a.n || b.alloc - a.alloc || a.name.localeCompare(b.name)).slice(0, 5);
   const tMeistersWith = meisters.filter((m) => tPerM.get(m.id)).length;
-  // delivery options picked on each guest card (Denied left out, like the area counts)
-  const tLive = tg.filter((g) => g._st !== "Denied");
-  const tDlv = DELIVERY_OPTIONS.map((o) => ({ key: o, items: tLive.filter((g) => (g.delivery_options || []).includes(o)) }));
-  const tDlvNone = tLive.filter((g) => !(g.delivery_options || []).length).length;
+  // Delivery Interest from the Applicant profiles in Guest Tracker: everyone interviewed, so the concierge and
+  // date filters don't apply. The Delivery boxes on a Meister's guest card are for actual orders and aren't counted.
+  const apps = d.applicants || [];
+  const dlvInt = DELIVERY_INTEREST.map((o) => ({ key: o, items: apps.filter((a) => (a.delivery_interest || []).includes(o)) }));
+  const dlvNone = apps.filter((a) => !(a.delivery_interest || []).length);
   // invite emails sent, as a share of every Level 3 guest
   const tL3 = tg.filter((g) => g.gih_level3), tL3Sent = tL3.filter((g) => g.invite_sent_at).length;
   const tL3Pct = tL3.length ? Math.round((tL3Sent / tL3.length) * 100) : 0;
@@ -1619,16 +1621,19 @@ async function renderAnalyticsPage(route, seq) {
             <div class="rank-list">${tTop.map((m, idx) => `
               <a href="#/meister/${m.id}" class="rank-row"><span class="rank-num">${idx + 1}</span><span class="rank-body"><span class="rank-name">${escapeHtml(m.name)}</span><span class="muted">${escapeHtml(m.dealership || "")}${m.state ? " · " + escapeHtml(m.state) : ""}${m.alloc ? ` · ${m.alloc} allocated` : ""}</span></span><span class="bar-val">${m.n}</span></a>`).join("")}</div>
           </div>
-        </div>
-        <div class="gc-dlv">
-          <div class="gc-sub">Delivery options <span class="muted">· a guest can have more than one · ${tDlvNone} with none picked</span></div>
-          <div class="bar-chart gc-dlv-bars">${tDlv.map((b) => `
-            <button class="bar-row drill" data-drill="tdlv:${escapeAttr(b.key)}">
-              <span class="bar-label">${escapeHtml(b.key)}</span>
-              <span class="bar-track"><span class="bar-fill" style="width:${(b.items.length / Math.max(1, ...tDlv.map((x) => x.items.length))) * 100}%"></span></span>
-              <span class="bar-val">${b.items.length}</span>
-            </button>`).join("")}</div>
         </div>` : `<div class="empty-state">No guests tracked yet. Add guests on the Guests tab of a Meister and they'll show up here.</div>`}
+      </div>
+
+      <div class="card ana-span-12">
+        <div class="card-head"><h3>${I.chart} Delivery interest</h3><span class="muted">from Applicant profiles in Guest Tracker · all applicants, all time</span></div>
+        ${!d.applicants ? `<div class="empty-state">Couldn't load the Applicant profiles. Refresh to try again.</div>` : apps.length ? `
+        <div class="bar-chart gc-dlv-bars">${dlvInt.map((b) => `
+          <button class="bar-row drill" data-drill="dlvint:${escapeAttr(b.key)}">
+            <span class="bar-label">${escapeHtml(b.key)}</span>
+            <span class="bar-track"><span class="bar-fill" style="width:${(b.items.length / Math.max(1, ...dlvInt.map((x) => x.items.length))) * 100}%"></span></span>
+            <span class="bar-val">${b.items.length}</span>
+          </button>`).join("")}</div>
+        <div class="gc-dlv-note muted">An applicant can pick more than one. <button class="link-btn drill" data-drill="dlvint:none" type="button">${dlvNone.length} of ${apps.length}</button> have none picked yet.</div>` : `<div class="empty-state">No Applicant profiles yet.</div>`}
       </div>
 
       <div class="card ana-span-12 no-print">
@@ -1656,7 +1661,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building map report…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap.js?v=202612281023");
+      const { buildGuestMapReport } = await import("./guestmap.js?v=202612281710");
       const tracked = meisters.map((m) => ({ ...m, guest_estimate: tPerM.get(m.id) || null }));
       const html = buildGuestMapReport(tracked, {
         filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "",
@@ -1665,7 +1670,7 @@ async function renderAnalyticsPage(route, seq) {
           footer: "From the Guests tab on each Meister. Counts every guest except Denied. No guest names." },
         kpis: [[tg.filter((g) => g._st !== "Denied").length.toLocaleString(), "Guests on the map"], [String(tCount("Submitted")), "Submitted"], [String(tCount("Nominated")), "Nominated"],
           [String(tCount("Waitlist")), "Waitlist"], [String(tCount("Allocated") + tCount("Delivered")), "Allocated"], [String(tCount("Delivered")), "Delivered"]],
-        delivery: { rows: tDlv.map((b) => [b.key, b.items.length]), none: tDlvNone, total: tLive.length },
+        delivery: d.applicants ? { rows: dlvInt.map((b) => [b.key, b.items.length]), none: dlvNone.length, total: apps.length } : null,
       });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -1678,7 +1683,7 @@ async function renderAnalyticsPage(route, seq) {
     if (!win) { toast("Allow pop ups for this site to open the map report", "error"); return; }
     win.document.write("<p style='font-family:sans-serif;padding:24px'>Building legacy map…</p>");
     try {
-      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612281023");
+      const { buildGuestMapReport } = await import("./guestmap-legacy.js?v=202612281710");
       const html = buildGuestMapReport(meisters, { filterLabel: anaState.concierge ? `${anaState.concierge}'s Meisters` : "All concierges", by: currentProfile?.full_name || "" });
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       win.location.href = url;
@@ -1700,7 +1705,7 @@ async function renderAnalyticsPage(route, seq) {
 
   // ---- drawer (drill-down) ----
   const allGuests = d.guests.filter((g) => conciergeOk(concOf(g.meisters)));
-  const ctx = { tg, tRegions, tDlv, isAlloc, gRegions, gBuckets, gMissing: meisters.filter((m) => m.guest_estimate == null), quiet, soldAll, deliveredAll, awaiting, ints, meisters, guests, allGuests, delivered, fus, series, salesSeries, deliverySeries, buckets, loggerName, byCat, history, heat };
+  const ctx = { tg, tRegions, dlvInt, dlvNone, isAlloc, gRegions, gBuckets, gMissing: meisters.filter((m) => m.guest_estimate == null), quiet, soldAll, deliveredAll, awaiting, ints, meisters, guests, allGuests, delivered, fus, series, salesSeries, deliverySeries, buckets, loggerName, byCat, history, heat };
   function renderDrawer() {
     let root = document.getElementById("drawer-root");
     if (!root) { root = document.createElement("div"); root.id = "drawer-root"; document.body.appendChild(root); }
@@ -1801,10 +1806,21 @@ function drillContent(key, ctx) {
         csv: { name: "level3-invite-emails.csv", rows: rows.map((g) => ({ Guest: g.guest_name, VIP: g.vip ? "Yes" : "", Status: g._st, Meister: g._m?.name || "", Email: g.email || "", "Invite Email Sent": g.invite_sent_at ? "Yes" : "No", "Sent At": g.invite_sent_at ? fmtDateTime(g.invite_sent_at) : "", "Sent By": g.invite_sent_by_name || "" })) },
       };
     }
-    case "tregion": case "tstatus": case "tdlv": {
-      const rows = kind === "tregion" ? (ctx.tRegions.find((r) => r.key === arg)?.items || []) : kind === "tdlv" ? (ctx.tDlv.find((r) => r.key === arg)?.items || [])
+    case "dlvint": {
+      const none = arg === "none";
+      const rows = none ? ctx.dlvNone : ctx.dlvInt.find((r) => r.key === arg)?.items || [];
+      const title = none ? "No delivery interest picked yet" : `Delivery interest: ${arg}`;
+      const place = (a) => [a.city, a.state].filter(Boolean).join(", ");
+      return {
+        title, sub: `${rows.length} ${rows.length === 1 ? "applicant" : "applicants"}`,
+        html: rows.length ? `<div class="mini-list">${rows.map((a) => `<a href="../profiles/#/p/${a.id}" class="mini-row"><span>${escapeHtml(a.name)}${a.vip ? ` <span class="guest-vip">${I.star}VIP</span>` : ""}<span class="muted">${place(a) ? " · " + escapeHtml(place(a)) : ""}</span></span><span class="muted">${escapeHtml(a.target_quarter || "")}</span></a>`).join("")}</div>` : `<div class="empty-state">No applicants here.</div>`,
+        csv: { name: slug(title) + ".csv", rows: rows.map((a) => ({ Applicant: a.name, VIP: a.vip ? "Yes" : "", City: a.city || "", State: a.state || "", "Target Delivery": a.target_quarter || "", "Delivery Interest": (a.delivery_interest || []).join("; ") })) },
+      };
+    }
+    case "tregion": case "tstatus": {
+      const rows = kind === "tregion" ? (ctx.tRegions.find((r) => r.key === arg)?.items || [])
         : arg === "all" ? ctx.tg : arg === "alloc" ? ctx.tg.filter(ctx.isAlloc) : ctx.tg.filter((g) => g._st === arg);
-      const title = kind === "tregion" ? `Nominated guests — ${arg}` : kind === "tdlv" ? `Delivery option: ${arg}` : arg === "all" ? "All tracked guests" : arg === "alloc" ? "Allocated and delivered" : `${arg} guests`;
+      const title = kind === "tregion" ? `Nominated guests — ${arg}` : arg === "all" ? "All tracked guests" : arg === "alloc" ? "Allocated and delivered" : `${arg} guests`;
       const order = { Delivered: 0, Allocated: 1, Nominated: 2, Waitlist: 3, Submitted: 4, Denied: 5 };
       const sorted = rows.slice().sort((a, b) => order[a._st] - order[b._st] || String(a.guest_name).localeCompare(String(b.guest_name)));
       return {

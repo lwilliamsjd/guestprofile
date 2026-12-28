@@ -1319,8 +1319,7 @@ button.veh-kpi { cursor: pointer; } button.veh-kpi:hover { border-color: var(--b
 .gc-inv-yes { color: #3ddc84; font-size: 12.5px; }
 .gc-head-r { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 @media print { #gc-map-btn { display: none; } }
-.gc-dlv { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border); }
-.gc-dlv .gc-sub .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.gc-dlv-note { margin-top: 10px; font-size: 12.5px; }
 .gc-dlv-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 32px; }
 .gc-dlv-bars .bar-row { grid-template-columns: 230px 1fr 50px; }
 @media (max-width: 900px) { .gc-dlv-bars { grid-template-columns: 1fr; } }

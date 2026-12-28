@@ -1,5 +1,5 @@
-import { supabase } from "./supabase-client.js?v=202612281023";
-import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612281023";
+import { supabase } from "./supabase-client.js?v=202612281710";
+import { activeSession, markActive, clearLocalData, sendExport } from "./security.js?v=202612281710";
 
 // ---------- auth / account ----------
 export async function signIn(email, password) {
@@ -118,7 +118,7 @@ function trackerInvites(rows, guests, ints) {
 
 export async function fetchAnalyticsData() {
   const live = (q) => q.is("meisters.deleted_at", null);
-  const [ints, meisters, guests, fus, team, cats, hist, invites] = await Promise.all([
+  const [ints, meisters, guests, fus, team, cats, hist, invites, applicants] = await Promise.all([
     pageAll(() => live(supabase
       .from("interactions")
       .select("id, meister_id, method, direction, note, category_id, occurred_at, created_by, created_by_name, guest_id, guest_name, kind, meisters!inner(name, concierge, dealership, status, deleted_at)"))
@@ -131,9 +131,12 @@ export async function fetchAnalyticsData() {
     live(supabase.from("status_history").select("*, meisters!inner(name, concierge, dealership, deleted_at)")).order("changed_at", { ascending: false }),
     // "Invite Email Sent" ticked in Guest Tracker (Referrals, Inquiries, Level 3 Data)
     pageAll(() => supabase.from("inquiries").select("id, name, email, source, merged_into, invite_sent_at, invite_sent_by_name").not("invite_sent_at", "is", null).order("id")),
+    // Delivery Interest ticked on each Applicant profile in Guest Tracker
+    pageAll(() => supabase.from("applicants").select("id, name, city, state, vip, target_quarter, delivery_interest").is("deleted_at", null).order("name").order("id")),
   ]);
   for (const r of [ints, meisters, guests, fus, team, cats, hist, invites]) if (r.error) throw r.error;
-  return { interactions: ints.data.concat(trackerInvites(invites.data, guests.data, ints.data)), meisters: meisters.data, guests: guests.data, followUps: fus.data, team: team.data, categories: cats.data, statusHistory: hist.data };
+  return { interactions: ints.data.concat(trackerInvites(invites.data, guests.data, ints.data)), meisters: meisters.data, guests: guests.data, followUps: fus.data, team: team.data, categories: cats.data, statusHistory: hist.data,
+    applicants: applicants.error ? null : applicants.data }; // null = could not be read; only the Delivery interest card is affected
 }
 
 export async function setDisplayName(newName) {
